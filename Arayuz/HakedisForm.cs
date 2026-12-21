@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -58,6 +58,7 @@ namespace Servis_Hakedis_Uygulamasi
         private readonly TextBox txtRaporOzeti = new TextBox();
         private readonly TextBox txtSms = new TextBox();
         private readonly Label lblDurum = new Label();
+        private readonly Label lblYonetici = new Label();
 
         private CancellationTokenSource iptal;
         private HakedisVerisi sonOkunanVeri;
@@ -67,7 +68,7 @@ namespace Servis_Hakedis_Uygulamasi
 
         private class KaynakOgesi
         {
-            public string Tur;   // "Dosya", "Klasör", "SQL", "Bellek"
+            public string Tur;   // "Dosya", "Klasör", "SQL", "Bellek", "Kayıtlı"
             public string Yol;
             public DataSet BellekVerisi;
 
@@ -75,6 +76,11 @@ namespace Servis_Hakedis_Uygulamasi
             {
                 if (Tur == "Bellek")
                     return "[Canlı Veri] Uygulama İçinde Düzenlenen Tablolar";
+                if (Tur == "Kayıtlı")
+                {
+                    DateTime? zaman = KaliciVeriDeposu.SonKayitZamani;
+                    return "[Yönetici] " + KaliciVeriDeposu.KaynakAdi + (zaman.HasValue ? "  — son kayıt " + zaman.Value.ToString("dd.MM.yyyy HH:mm") : "");
+                }
                 if (Tur == "SQL")
                     return "SQL: " + BaglantiYoneticisi.SunucuBilgisi(BaglantiYoneticisi.BaglantiCumlesi()) + "  (" + Path.GetFileName(Yol) + ")";
                 return (Tur == "Klasör" ? "[Klasör] " : "") + Path.GetFileName(Yol.TrimEnd('\\', '/')) + "   — " + Path.GetDirectoryName(Yol.TrimEnd('\\', '/'));
@@ -95,6 +101,12 @@ namespace Servis_Hakedis_Uygulamasi
             ProfilleriYenile();
             ProfilOranlariniEkranaYansit(ParametreDeposu.AktifProfil);
             SonKaynaklariYukle();
+            // Yönetici panelinde kaydedilmiş veri varsa ve başka kaynak yoksa hesap ondan yapılır
+            if (lstKaynaklar.Items.Count == 0 && KaliciVeriDeposu.Var)
+                lstKaynaklar.Items.Add(new KaynakOgesi { Tur = "Kayıtlı", Yol = KaliciVeriDeposu.DosyaYolu });
+            YoneticiDurumunuGoster();
+            YoneticiHesabi.OturumDegisti += YoneticiOturumuDegisti;
+            FormClosed += (s, e) => YoneticiHesabi.OturumDegisti -= YoneticiOturumuDegisti;
             Durum("Veri kaynağı ekleyin veya \"Verileri Düzenle\" ile doğrudan giriş yapın. Tarifeleri ve kuralları değiştirmek için \"Parametre & Tarifeler\"e basın.");
         }
 
@@ -257,8 +269,25 @@ namespace Servis_Hakedis_Uygulamasi
             lstKaynaklar.HorizontalScrollbar = true;
             lstKaynaklar.AllowDrop = true;
             lstKaynaklar.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) Kaldir(); };
+            Panel yoneticiKutusu = new Panel { Dock = DockStyle.Bottom, Height = 66, Padding = new Padding(0, 6, 0, 0) };
+            lblYonetici.Dock = DockStyle.Top;
+            lblYonetici.Height = 20;
+            lblYonetici.ForeColor = Color.DimGray;
+            Button btnYoneticiPaneli = new Button
+            {
+                Text = "Yönetici Paneli (verileri değiştir, hakediş hesapla)",
+                Dock = DockStyle.Bottom,
+                Height = 34,
+                BackColor = Color.FromArgb(30, 60, 110),
+                ForeColor = Color.White
+            };
+            btnYoneticiPaneli.Click += (s, e) => YoneticiPaneliForm.Ac(this);
+            yoneticiKutusu.Controls.Add(lblYonetici);
+            yoneticiKutusu.Controls.Add(btnYoneticiPaneli);
+
             sol.Controls.Add(lstKaynaklar);
             sol.Controls.Add(lblKaynakIpucu);
+            sol.Controls.Add(yoneticiKutusu);
             sol.Controls.Add(lblKaynak);
 
             // Sekmeler
@@ -494,7 +523,7 @@ namespace Servis_Hakedis_Uygulamasi
             {
                 Directory.CreateDirectory(BaglantiYoneticisi.AyarKlasoru);
                 File.WriteAllLines(SonKaynakDosyasi, lstKaynaklar.Items.Cast<KaynakOgesi>()
-                    .Where(k => k.Tur != "Bellek")
+                    .Where(k => k.Tur != "Bellek" && k.Tur != "Kayıtlı")
                     .Select(k => k.Tur + "|" + k.Yol).ToArray());
             }
             catch (Exception)
@@ -540,6 +569,8 @@ namespace Servis_Hakedis_Uygulamasi
 
         private async void ParametreleriAc()
         {
+            if (!YoneticiGirisForm.YetkiIste(this))
+                return;
             using (ParametreYonetimForm f = new ParametreYonetimForm())
             {
                 if (f.ShowDialog(this) != DialogResult.OK)
@@ -559,6 +590,8 @@ namespace Servis_Hakedis_Uygulamasi
 
         private async Task VerileriDuzenle()
         {
+            if (!YoneticiGirisForm.YetkiIste(this))
+                return;
             HakedisVerisi baslangic = null;
             string kaynakBilgisi = "Yeni Giriş";
 
@@ -600,13 +633,35 @@ namespace Servis_Hakedis_Uygulamasi
                 if (f.ShowDialog(this) != DialogResult.OK)
                     return;
 
-                lstKaynaklar.Items.Clear();
-                lstKaynaklar.Items.Add(new KaynakOgesi
+                bool kalici = MessageBox.Show(this,
+                        "Değişiklikler yönetici panelindeki kayıtlı veriye de kaydedilsin mi?\n\n"
+                        + "Evet: Kalıcı olarak saklanır, uygulama yeniden açıldığında da kullanılır (önceki kayıt geri alınabilir).\n"
+                        + "Hayır: Yalnızca bu hesap için kullanılır.",
+                        "Verileri Düzenle", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (kalici)
                 {
-                    Tur = "Bellek",
-                    Yol = "CanliVeri",
-                    BellekVerisi = f.DuzenlenenVeriSeti
-                });
+                    try
+                    {
+                        KaliciVeriDeposu.Kaydet(f.DuzenlenenVeriSeti);
+                    }
+                    catch (Exception ex)
+                    {
+                        kalici = false;
+                        MessageBox.Show(this, "Kayıtlı veriye yazılamadı, bu hesap için bellekteki veri kullanılacak:\n" + ex.Message,
+                            "Verileri Düzenle", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+
+                lstKaynaklar.Items.Clear();
+                if (kalici)
+                    lstKaynaklar.Items.Add(new KaynakOgesi { Tur = "Kayıtlı", Yol = KaliciVeriDeposu.DosyaYolu });
+                else
+                    lstKaynaklar.Items.Add(new KaynakOgesi
+                    {
+                        Tur = "Bellek",
+                        Yol = "CanliVeri",
+                        BellekVerisi = f.DuzenlenenVeriSeti
+                    });
                 lstKaynaklar.SelectedIndex = 0;
             }
 
@@ -645,6 +700,10 @@ namespace Servis_Hakedis_Uygulamasi
                 if (k.Tur == "Bellek" && k.BellekVerisi != null)
                 {
                     liste.Add(new BellekVeriKaynagi("Canlı Düzenlenen Veri", k.BellekVerisi, eslestirme));
+                }
+                else if (k.Tur == "Kayıtlı")
+                {
+                    liste.Add(new BellekVeriKaynagi(KaliciVeriDeposu.KaynakAdi, KaliciVeriDeposu.Yukle() ?? new DataSet(), eslestirme));
                 }
                 else if (k.Tur == "SQL")
                 {
@@ -819,6 +878,36 @@ namespace Servis_Hakedis_Uygulamasi
                 return;
             txtDetayFiltre.Text = MetinYardimcisi.Metin(gridOzet.Rows[satir].Cells["Plaka"].Value);
             sekmeler.SelectedTab = tabDetay;
+        }
+
+        // ------------------------------------------------------------------ yönetici
+
+        /// <summary>Yönetici panelinden çağrılır: kaynak listesini kayıtlı veriyle değiştirir ve seçilen dönem için hesaplar.</summary>
+        public async Task KayitliVeriyleHesapla(HakedisAyarlari secilen)
+        {
+            lstKaynaklar.Items.Clear();
+            lstKaynaklar.Items.Add(new KaynakOgesi { Tur = "Kayıtlı", Yol = KaliciVeriDeposu.DosyaYolu });
+            lstKaynaklar.SelectedIndex = 0;
+            if (secilen != null)
+            {
+                chkKaynaktanAl.Checked = false;
+                AyarlariEkranaYaz(secilen);
+            }
+            await Hesapla();
+        }
+
+        private void YoneticiOturumuDegisti(object sender, EventArgs e)
+        {
+            if (!IsDisposed)
+                YoneticiDurumunuGoster();
+        }
+
+        private void YoneticiDurumunuGoster()
+        {
+            lblYonetici.Text = YoneticiHesabi.GirisYapildi
+                ? "Yönetici girişi açık: " + YoneticiHesabi.OturumKullanicisi
+                : "Veri ve tarife değişikliği için yönetici girişi gerekir.";
+            lstKaynaklar.Refresh();
         }
 
         // ------------------------------------------------------------------ dışa aktarma ve şablonlar
