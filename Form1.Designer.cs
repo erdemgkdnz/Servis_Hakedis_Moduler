@@ -1,4 +1,5 @@
-﻿
+
+
 namespace Servis_Hakedis_Uygulamasi
 {
     partial class Form1
@@ -50,6 +51,7 @@ namespace Servis_Hakedis_Uygulamasi
             this.btnHakedisEkrani = new System.Windows.Forms.Button();
             this.btnBaglantiAyarlari = new System.Windows.Forms.Button();
             this.btnParametreYonetimi = new System.Windows.Forms.Button();
+            this.btnYoneticiPaneli = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.pictureBoxLogo)).BeginInit();
             this.panel1.SuspendLayout();
@@ -124,11 +126,23 @@ namespace Servis_Hakedis_Uygulamasi
             this.btnParametreYonetimi.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(255)))), ((int)(((byte)(242)))), ((int)(((byte)(204)))));
             this.btnParametreYonetimi.Location = new System.Drawing.Point(17, 228);
             this.btnParametreYonetimi.Name = "btnParametreYonetimi";
-            this.btnParametreYonetimi.Size = new System.Drawing.Size(531, 38);
+            this.btnParametreYonetimi.Size = new System.Drawing.Size(300, 38);
             this.btnParametreYonetimi.TabIndex = 16;
-            this.btnParametreYonetimi.Text = "Parametre, Tarife ve Fiyat Yönetimi (Tüm Kuralları Düzenle)";
+            this.btnParametreYonetimi.Text = "Parametre, Tarife ve Fiyat Yönetimi";
             this.btnParametreYonetimi.UseVisualStyleBackColor = false;
             this.btnParametreYonetimi.Click += new System.EventHandler(this.btnParametreYonetimi_Click);
+            //
+            // btnYoneticiPaneli
+            //
+            this.btnYoneticiPaneli.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(60)))), ((int)(((byte)(110)))));
+            this.btnYoneticiPaneli.ForeColor = System.Drawing.Color.White;
+            this.btnYoneticiPaneli.Location = new System.Drawing.Point(323, 228);
+            this.btnYoneticiPaneli.Name = "btnYoneticiPaneli";
+            this.btnYoneticiPaneli.Size = new System.Drawing.Size(225, 38);
+            this.btnYoneticiPaneli.TabIndex = 17;
+            this.btnYoneticiPaneli.Text = "Yönetici Paneli";
+            this.btnYoneticiPaneli.UseVisualStyleBackColor = false;
+            this.btnYoneticiPaneli.Click += new System.EventHandler(this.btnYoneticiPaneli_Click);
             //
             // pictureBoxLogo
             //
@@ -189,6 +203,7 @@ namespace Servis_Hakedis_Uygulamasi
             // 
             // panel1
             // 
+            this.panel1.Controls.Add(this.btnYoneticiPaneli);
             this.panel1.Controls.Add(this.btnParametreYonetimi);
             this.panel1.Controls.Add(this.btnBaglantiAyarlari);
             this.panel1.Controls.Add(this.btnHakedisEkrani);
@@ -301,6 +316,7 @@ namespace Servis_Hakedis_Uygulamasi
         private System.Windows.Forms.Button btnHakedisEkrani;
         private System.Windows.Forms.Button btnBaglantiAyarlari;
         private System.Windows.Forms.Button btnParametreYonetimi;
+        private System.Windows.Forms.Button btnYoneticiPaneli;
     }
 }
 
