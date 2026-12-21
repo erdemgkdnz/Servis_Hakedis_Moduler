@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Data;
 using System.Data.SqlClient;
 using System.Drawing;
@@ -182,6 +182,9 @@ namespace Servis_Hakedis_Uygulamasi
         // "Parametre, Tarife ve Fiyat Yönetimi" düğmesi: tüm statik verileri uygulama içinden değiştirir
         private void btnParametreYonetimi_Click(object sender, EventArgs e)
         {
+            // Tarife ve kural değişikliği yönetici yetkisi ister
+            if (!YoneticiGirisForm.YetkiIste(this))
+                return;
             using (ParametreYonetimForm f = new ParametreYonetimForm(4))
             {
                 if (f.ShowDialog(this) != DialogResult.OK)
@@ -191,6 +194,12 @@ namespace Servis_Hakedis_Uygulamasi
             LoadFiyatlarExcel();
             if (button1.Enabled && !string.IsNullOrWhiteSpace(connectionString))
                 LoadPlakas();
+        }
+
+        // "Yönetici Paneli" düğmesi: giriş ister, ardından verileri düzenleme ve hakediş hesaplama panelini açar
+        private void btnYoneticiPaneli_Click(object sender, EventArgs e)
+        {
+            YoneticiPaneliForm.Ac(this);
         }
 
         private GpsEkraniAyarlari GpsAyarlari()
