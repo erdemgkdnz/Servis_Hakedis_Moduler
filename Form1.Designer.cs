@@ -43,7 +43,14 @@ namespace Servis_Hakedis_Uygulamasi
             this.checkBox1 = new System.Windows.Forms.CheckBox();
             this.panel2 = new System.Windows.Forms.Panel();
             this.button2 = new System.Windows.Forms.Button();
+            this.btnIptal = new System.Windows.Forms.Button();
+            this.btnExcelKaydet = new System.Windows.Forms.Button();
+            this.pictureBoxLogo = new System.Windows.Forms.PictureBox();
+            this.lblToplam = new System.Windows.Forms.Label();
+            this.btnHakedisEkrani = new System.Windows.Forms.Button();
+            this.btnBaglantiAyarlari = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.pictureBoxLogo)).BeginInit();
             this.panel1.SuspendLayout();
             this.panel2.SuspendLayout();
             this.SuspendLayout();
@@ -63,7 +70,7 @@ namespace Servis_Hakedis_Uygulamasi
             this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dataGridView1.Location = new System.Drawing.Point(14, 33);
             this.dataGridView1.Name = "dataGridView1";
-            this.dataGridView1.Size = new System.Drawing.Size(1147, 516);
+            this.dataGridView1.Size = new System.Drawing.Size(1147, 490);
             this.dataGridView1.TabIndex = 2;
             // 
             // button1
@@ -76,7 +83,51 @@ namespace Servis_Hakedis_Uygulamasi
             this.button1.Text = "Hakediş Hesapla";
             this.button1.UseVisualStyleBackColor = false;
             this.button1.Click += new System.EventHandler(this.button1_Click);
-            // 
+            //
+            // btnIptal
+            //
+            this.btnIptal.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(255)))), ((int)(((byte)(50)))), ((int)(((byte)(50)))));
+            this.btnIptal.Enabled = false;
+            this.btnIptal.Location = new System.Drawing.Point(380, 116);
+            this.btnIptal.Name = "btnIptal";
+            this.btnIptal.Size = new System.Drawing.Size(168, 49);
+            this.btnIptal.TabIndex = 12;
+            this.btnIptal.Text = "İptal";
+            this.btnIptal.UseVisualStyleBackColor = false;
+            this.btnIptal.Click += new System.EventHandler(this.btnIptal_Click);
+            //
+            // btnHakedisEkrani
+            //
+            this.btnHakedisEkrani.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(60)))), ((int)(((byte)(120)))), ((int)(((byte)(200)))));
+            this.btnHakedisEkrani.ForeColor = System.Drawing.Color.White;
+            this.btnHakedisEkrani.Location = new System.Drawing.Point(202, 180);
+            this.btnHakedisEkrani.Name = "btnHakedisEkrani";
+            this.btnHakedisEkrani.Size = new System.Drawing.Size(346, 40);
+            this.btnHakedisEkrani.TabIndex = 14;
+            this.btnHakedisEkrani.Text = "Hakediş (Excel Mantığı) Ekranını Aç";
+            this.btnHakedisEkrani.UseVisualStyleBackColor = false;
+            this.btnHakedisEkrani.Click += new System.EventHandler(this.btnHakedisEkrani_Click);
+            //
+            // btnBaglantiAyarlari
+            //
+            this.btnBaglantiAyarlari.Location = new System.Drawing.Point(17, 180);
+            this.btnBaglantiAyarlari.Name = "btnBaglantiAyarlari";
+            this.btnBaglantiAyarlari.Size = new System.Drawing.Size(169, 40);
+            this.btnBaglantiAyarlari.TabIndex = 15;
+            this.btnBaglantiAyarlari.Text = "Bağlantı Ayarları";
+            this.btnBaglantiAyarlari.UseVisualStyleBackColor = true;
+            this.btnBaglantiAyarlari.Click += new System.EventHandler(this.btnBaglantiAyarlari_Click);
+            //
+            // pictureBoxLogo
+            //
+            this.pictureBoxLogo.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.pictureBoxLogo.Location = new System.Drawing.Point(580, 10);
+            this.pictureBoxLogo.Name = "pictureBoxLogo";
+            this.pictureBoxLogo.Size = new System.Drawing.Size(180, 160);
+            this.pictureBoxLogo.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
+            this.pictureBoxLogo.TabIndex = 13;
+            this.pictureBoxLogo.TabStop = false;
+            //
             // comboBox1
             // 
             this.comboBox1.FormattingEnabled = true;
@@ -126,6 +177,10 @@ namespace Servis_Hakedis_Uygulamasi
             // 
             // panel1
             // 
+            this.panel1.Controls.Add(this.btnBaglantiAyarlari);
+            this.panel1.Controls.Add(this.btnHakedisEkrani);
+            this.panel1.Controls.Add(this.pictureBoxLogo);
+            this.panel1.Controls.Add(this.btnIptal);
             this.panel1.Controls.Add(this.checkBox1);
             this.panel1.Controls.Add(this.comboBox1);
             this.panel1.Controls.Add(this.dateTimePicker2);
@@ -136,7 +191,7 @@ namespace Servis_Hakedis_Uygulamasi
             this.panel1.Controls.Add(this.label2);
             this.panel1.Location = new System.Drawing.Point(12, 12);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(566, 186);
+            this.panel1.Size = new System.Drawing.Size(780, 236);
             this.panel1.TabIndex = 11;
             // 
             // checkBox1
@@ -151,6 +206,8 @@ namespace Servis_Hakedis_Uygulamasi
             // 
             // panel2
             // 
+            this.panel2.Controls.Add(this.lblToplam);
+            this.panel2.Controls.Add(this.btnExcelKaydet);
             this.panel2.Controls.Add(this.button2);
             this.panel2.Controls.Add(this.dataGridView1);
             this.panel2.Location = new System.Drawing.Point(12, 12);
@@ -168,7 +225,29 @@ namespace Servis_Hakedis_Uygulamasi
             this.button2.Text = "Geri Dön";
             this.button2.UseVisualStyleBackColor = false;
             this.button2.Click += new System.EventHandler(this.button2_Click);
-            // 
+            //
+            // btnExcelKaydet
+            //
+            this.btnExcelKaydet.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(50)))), ((int)(((byte)(200)))), ((int)(((byte)(50)))));
+            this.btnExcelKaydet.Location = new System.Drawing.Point(95, 4);
+            this.btnExcelKaydet.Name = "btnExcelKaydet";
+            this.btnExcelKaydet.Size = new System.Drawing.Size(110, 23);
+            this.btnExcelKaydet.TabIndex = 4;
+            this.btnExcelKaydet.Text = "Excel'e Kaydet";
+            this.btnExcelKaydet.UseVisualStyleBackColor = false;
+            this.btnExcelKaydet.Click += new System.EventHandler(this.btnExcelKaydet_Click);
+            //
+            // lblToplam
+            //
+            this.lblToplam.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.lblToplam.Font = new System.Drawing.Font("Microsoft Sans Serif", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(162)));
+            this.lblToplam.Location = new System.Drawing.Point(14, 528);
+            this.lblToplam.Name = "lblToplam";
+            this.lblToplam.Size = new System.Drawing.Size(1147, 22);
+            this.lblToplam.TabIndex = 5;
+            this.lblToplam.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -179,6 +258,7 @@ namespace Servis_Hakedis_Uygulamasi
             this.Name = "Form1";
             this.Text = "Servis Hakediş Uygulaması";
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.pictureBoxLogo)).EndInit();
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
             this.panel2.ResumeLayout(false);
@@ -201,6 +281,12 @@ namespace Servis_Hakedis_Uygulamasi
         private System.Windows.Forms.CheckBox checkBox1;
         private System.Windows.Forms.Panel panel2;
         private System.Windows.Forms.Button button2;
+        private System.Windows.Forms.Button btnIptal;
+        private System.Windows.Forms.Button btnExcelKaydet;
+        private System.Windows.Forms.PictureBox pictureBoxLogo;
+        private System.Windows.Forms.Label lblToplam;
+        private System.Windows.Forms.Button btnHakedisEkrani;
+        private System.Windows.Forms.Button btnBaglantiAyarlari;
     }
 }
 

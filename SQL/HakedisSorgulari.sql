@@ -1,0 +1,63 @@
+﻿-- =====================================================================================
+-- SERVİS HAKEDİŞ — SQL SORGULARI
+-- =====================================================================================
+-- Her bölüm "-- [TabloAdı]" satırıyla başlar ve altındaki sorgu o tabloyu doldurur.
+-- Tablo adları: Ayarlar, Takvim, Tarifeler, Araclar, AracHizmetleri, Hatlar, Ring,
+--               FazlaMesai, Ekstra, EkKalemler, CalismaGunleri
+--
+-- Sorgu sonucundaki sütun adları uygulamanın tanıdığı adlara benzemeli (büyük/küçük harf,
+-- Türkçe karakter ve boşluk farkı önemsiz). Kendi sütunlarınızı "AS [Plaka]" gibi yeniden
+-- adlandırın. Kullanmadığınız bölümleri yorum olarak bırakın: o tablolar başka kaynaktan
+-- (örn. Excel şablonu) gelebilir. Yalnızca yorumdan oluşan bölümler çalıştırılmaz.
+--
+-- Kullanılabilir parametreler (uygulama doldurur):
+--   @Donem / @Ay   : hakediş ayı (1-12)
+--   @Yil           : hakediş yılı
+--   @Baslangic     : ayın ilk günü      @Bitis : ayın son günü
+--
+-- Güvenlik: Sorgular yalnızca okuma (SELECT) için yazılmalıdır.
+-- =====================================================================================
+
+-- [Araclar]
+-- SELECT
+--     a.PLATE          AS [Plaka],
+--     a.SERVIS_NO      AS [Servis No],
+--     a.SURUCU_ADI     AS [Ad Soyad],
+--     a.KOLTUK         AS [Araç Sınıfı],          -- 46 / 27 / 19 veya Otobüs / Midibüs / Minibüs
+--     a.NORMAL_KM      AS [Normal Km],
+--     a.NORMAL_TEK     AS [Normal Tek Sefer],
+--     a.VARDIYA1_KM    AS [Vardiya 1 Km],
+--     a.VARDIYA1_TEK   AS [Vardiya 1 Tek Sefer],
+--     a.TEKNOKENT_KM   AS [Teknokent Km],
+--     a.TEKNOKENT_TEK  AS [Teknokent Tek Sefer]
+-- FROM dbo.ARAC_LISTESI a
+-- WHERE a.AKTIF = 1
+
+-- [AracHizmetleri]
+-- Uzun biçim: her satır bir araç + hizmet. Hizmet: NORMAL, NORMAL 1, NORMAL 2, VARDİYA 1, VARDİYA 2, TEKNOKENT
+-- (kısa kodlar da olur: N, V1, V2, T)
+-- SELECT PLAKA AS [Plaka], HIZMET AS [Hizmet], KM AS [Km], TEK_SEFER AS [Tek Sefer], KOLTUK AS [Araç Sınıfı]
+-- FROM dbo.ARAC_HIZMET
+-- WHERE YIL = @Yil AND AY = @Donem
+
+-- [FazlaMesai]
+-- SELECT TARIH AS [Tarih], PLAKA AS [Plaka], HAT_NO AS [Hat No], ACIKLAMA AS [Açıklama]
+-- FROM dbo.FAZLA_MESAI
+-- WHERE TARIH BETWEEN @Baslangic AND @Bitis
+
+-- [CalismaGunleri]
+-- Plakaya özel gün sayısı (erken çıkış vb.). Tür: NORMAL / VARDİYA / TEKNOKENT
+-- SELECT PLAKA AS [Plaka], TUR AS [Tür], GUN AS [Gün]
+-- FROM dbo.PLAKA_GUN
+-- WHERE YIL = @Yil AND AY = @Donem
+
+-- [EkKalemler]
+-- Tür: Kesinti / Vardiya Yardım / Ekstra
+-- SELECT PLAKA AS [Plaka], TUR AS [Tür], TUTAR AS [Tutar], ACIKLAMA AS [Açıklama]
+-- FROM dbo.HAKEDIS_KALEM
+-- WHERE YIL = @Yil AND AY = @Donem
+
+-- [Tarifeler]
+-- SELECT TARIFE AS [Tarife], AY AS [Dönem], KM AS [Km], FIYAT_46 AS [46], FIYAT_27 AS [27], FIYAT_19 AS [19]
+-- FROM dbo.BAREM
+-- WHERE YIL = @Yil

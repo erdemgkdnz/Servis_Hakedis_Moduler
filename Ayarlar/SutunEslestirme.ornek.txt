@@ -1,0 +1,35 @@
+﻿# =====================================================================================
+# SÜTUN EŞLEŞTİRME — ÖRNEK DOSYA
+# =====================================================================================
+# Uygulama sütun ve tablo adlarını kendisi tanır (büyük/küçük harf, Türkçe karakter,
+# boşluk ve noktalama farkı önemsiz). Kurumunuzdaki dosya / tablo adları çok farklıysa
+# bu dosyayı "SutunEslestirme.txt" adıyla uygulama klasörüne (exe'nin yanına) kopyalayıp
+# düzenleyin. Kod değiştirmeye gerek yoktur.
+#
+# Satır biçimi:
+#   VeriSeti = ad1, ad2               → tablo / sayfa / dosya / sorgu adının eş anlamlıları
+#   VeriSeti.Alan = ad1, ad2          → sütun adının eş anlamlıları (yalnızca o tabloda)
+#   *.Alan = ad1, ad2                 → sütun adının eş anlamlıları (her tabloda)
+#
+# Veri setleri ve alanları:
+#   Ayarlar         : Ad, Deger  (veya Donem, Yil, KdvOrani, TevkifatOrani, RingIlaveSeferKm, VarsayilanIsGunu)
+#   Takvim          : Tur, Donem, Gun   (veya Tür | 1 | 2 | ... | 12)
+#   Tarifeler       : Tarife, Donem, Km, Fiyat, Sinif   (veya Tarife | Km | 46 | 27 | 19)
+#   Araclar         : Plaka, ServisNo, AdSoyad, Telefon, Bolge, Sinif, TeknokentOzelBarem, VardiyaIlaveTekSefer
+#                     + her hizmet için "<Hizmet> Km" ve "<Hizmet> Tek Sefer" (Normal, Normal 1, Normal 2,
+#                       Vardiya 1, Vardiya 2, Teknokent)
+#   AracHizmetleri  : Plaka, Tur (hizmet), Km, TekSefer, Sinif
+#   Hatlar          : HatNo, HatAdi, Km
+#   Ring            : Plaka, Sinif, GunlukKm, GunSayisi, IlaveSefer, IlaveKm, Aciklama
+#   FazlaMesai      : Tarih, Donem, Plaka, HatNo, Km, Sinif, Aciklama
+#   Ekstra          : Plaka, Aciklama, Tarife, Sinif, Km, TekSefer, Gun, SabitTutar, Kesinti
+#   EkKalemler      : Plaka, Tur (Kesinti / Vardiya Yardım / Ekstra), Tutar, Aciklama
+#   CalismaGunleri  : Plaka, Tur, Gun   (veya Plaka | Normal | Vardiya | Teknokent)
+# =====================================================================================
+
+# Örnekler (başındaki # işaretini kaldırarak kullanın):
+# Araclar = MOBILEUNIT, ARAC_LISTESI
+# Araclar.Plaka = PLATE
+# *.Sinif = KOLTUK_ADEDI, SEAT_COUNT
+# FazlaMesai = FM_KAYITLARI
+# FazlaMesai.Tarih = SEFER_TARIHI
