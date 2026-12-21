@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -19,6 +19,7 @@ namespace Servis_Hakedis_Uygulamasi
         private readonly TabControl sekmeler = new TabControl();
         private readonly TextBox txtAra = new TextBox();
         private readonly Label lblDurum = new Label();
+        private readonly string onayMetni;
 
         public DataSet DuzenlenenVeriSeti
         {
@@ -26,7 +27,14 @@ namespace Servis_Hakedis_Uygulamasi
         }
 
         public VeriDuzenleyiciForm(HakedisVerisi baslangicVerisi, string kaynakBilgisi)
+            : this(baslangicVerisi, kaynakBilgisi, null)
         {
+        }
+
+        /// <param name="onayMetni">Onay düğmesinin yazısı (örn. yönetici panelinde "Kaydet"); null ise "Değişiklikleri Uygula ve Hesapla"</param>
+        public VeriDuzenleyiciForm(HakedisVerisi baslangicVerisi, string kaynakBilgisi, string onayMetni)
+        {
+            this.onayMetni = onayMetni;
             Text = "Canlı Veri Düzenleyici — Tüm Hakediş Tabloları" + (string.IsNullOrEmpty(kaynakBilgisi) ? "" : " (" + kaynakBilgisi + ")");
             Font = new Font("Segoe UI", 9F);
             ClientSize = new Size(1260, 720);
@@ -60,7 +68,7 @@ namespace Servis_Hakedis_Uygulamasi
 
         private void Olustur()
         {
-            Panel ust = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(240, 244, 250) };
+            Panel ust = new Panel { Dock = DockStyle.Top, Height = 80, BackColor = Color.FromArgb(240, 244, 250) };
             int x = 12;
             Label lblAra = new Label { Text = "Aktif sekmede ara:", AutoSize = true, Location = new Point(x, 13) };
             ust.Controls.Add(lblAra);
@@ -71,11 +79,24 @@ namespace Servis_Hakedis_Uygulamasi
             ust.Controls.Add(txtAra);
             x += 224;
 
-            x = Dugme(ust, "Seçili Satırı Sil", x, 8, 125, SeciliSatiriSil);
             x = Dugme(ust, "Sekmeyi Temizle", x, 8, 125, AktifSekmeyiTemizle);
             x += 12;
             x = Dugme(ust, "Excel Olarak Kaydet (.xlsx)...", x, 8, 190, ExceleKaydet);
             x = Dugme(ust, "JSON Olarak Kaydet (.json)...", x, 8, 190, JsonKaydet);
+
+            // 2. satır: kayıt (satır) bazında form ile ekleme / düzenleme / silme
+            x = 12;
+            x = Dugme(ust, "Yeni Kayıt Ekle...", x, 44, 140, YeniKayitEkle);
+            x = Dugme(ust, "Seçili Kaydı Düzenle...", x, 44, 165, SeciliKaydiDuzenle);
+            x = Dugme(ust, "Seçili Kaydı Sil", x, 44, 125, SeciliSatiriSil);
+            Label lblIpucu = new Label
+            {
+                Text = "İpucu: Bir satıra çift tıklayarak kaydı form ekranında düzenleyebilir veya hücreleri doğrudan değiştirebilirsiniz.",
+                AutoSize = true,
+                ForeColor = Color.DimGray,
+                Location = new Point(x + 8, 51)
+            };
+            ust.Controls.Add(lblIpucu);
 
             // Sıralama: en sık düzenlenen Araçlar sekmesi ilk sırada açılsın
             string[] sira = { "Araclar", "Tarifeler", "Takvim", "Ayarlar", "Hatlar", "Ring", "Fazla Mesai", "Ekstra", "Ek Kalemler", "Calisma Gunleri" };
@@ -100,7 +121,7 @@ namespace Servis_Hakedis_Uygulamasi
 
             Button btnUygula = new Button
             {
-                Text = "Değişiklikleri Uygula ve Hesapla",
+                Text = string.IsNullOrEmpty(onayMetni) ? "Değişiklikleri Uygula ve Hesapla" : onayMetni,
                 BackColor = Color.FromArgb(50, 185, 60),
                 ForeColor = Color.White,
                 Font = new Font(Font, FontStyle.Bold),
@@ -144,6 +165,17 @@ namespace Servis_Hakedis_Uygulamasi
             g.DataSource = new DataView(dt);
             g.RowsAdded += (s, e) => SayilariGuncelle();
             g.RowsRemoved += (s, e) => SayilariGuncelle();
+            g.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0)
+                    SeciliKaydiDuzenle();
+            };
+            g.UserDeletingRow += (s, e) =>
+            {
+                if (MessageBox.Show(this, "Seçili satır silinsin mi?", "Satırı Sil", MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    e.Cancel = true;
+            };
 
             izgaralar.Add(g);
             sayfa.Controls.Add(g);
@@ -182,8 +214,54 @@ namespace Servis_Hakedis_Uygulamasi
         private void SeciliSatiriSil()
         {
             DataGridView g = AktifIzgara();
-            if (g != null && g.CurrentRow != null && !g.CurrentRow.IsNewRow)
-                g.Rows.Remove(g.CurrentRow);
+            if (g == null || g.CurrentRow == null || g.CurrentRow.IsNewRow)
+                return;
+            if (MessageBox.Show(this, "Seçili kayıt silinsin mi?", "Kaydı Sil", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            g.Rows.Remove(g.CurrentRow);
+            SayilariGuncelle();
+        }
+
+        private DataTable AktifTablo()
+        {
+            return sekmeler.SelectedTab == null ? null : sekmeler.SelectedTab.Tag as DataTable;
+        }
+
+        /// <summary>Aktif sekmenin tablosuna form ekranıyla yeni kayıt ekler.</summary>
+        private void YeniKayitEkle()
+        {
+            DataTable dt = AktifTablo();
+            DataGridView g = AktifIzgara();
+            if (dt == null || g == null)
+                return;
+            g.EndEdit();
+            using (KayitDuzenleForm f = new KayitDuzenleForm(dt, null))
+                f.ShowDialog(this);
+            g.Refresh();
+            SayilariGuncelle();
+        }
+
+        /// <summary>Seçili satırı form ekranında düzenler (çift tıklama da buraya gelir).</summary>
+        private void SeciliKaydiDuzenle()
+        {
+            DataTable dt = AktifTablo();
+            DataGridView g = AktifIzgara();
+            if (dt == null || g == null)
+                return;
+            g.EndEdit();
+            if (g.CurrentRow == null || g.CurrentRow.IsNewRow)
+            {
+                YeniKayitEkle();
+                return;
+            }
+            DataRowView drv = g.CurrentRow.DataBoundItem as DataRowView;
+            if (drv == null)
+                return;
+            drv.EndEdit();
+            using (KayitDuzenleForm f = new KayitDuzenleForm(dt, drv.Row))
+                f.ShowDialog(this);
+            g.Refresh();
             SayilariGuncelle();
         }
 
@@ -258,6 +336,8 @@ namespace Servis_Hakedis_Uygulamasi
         private void OnaylaVeKapat()
         {
             TumDuzenlemeleriBitir();
+            // Silinen satırlar veri setinden tamamen çıkarılsın (silinmiş satır okunurken hata vermesin)
+            veriSeti.AcceptChanges();
             DialogResult = DialogResult.OK;
             Close();
         }
@@ -270,7 +350,9 @@ namespace Servis_Hakedis_Uygulamasi
                 if (dt != null)
                     p.Text = dt.TableName + " (" + dt.Rows.Count + ")";
             }
-            lblDurum.Text = "Tablolardaki tüm hücreleri doğrudan değiştirebilir, yeni satır ekleyebilir, Excel/JSON olarak kaydedebilir veya anında hesaplatabilirsiniz.";
+            lblDurum.Text = string.IsNullOrEmpty(onayMetni)
+                ? "Tablolardaki tüm hücreleri doğrudan değiştirebilir, yeni satır ekleyebilir, Excel/JSON olarak kaydedebilir veya anında hesaplatabilirsiniz."
+                : "Kayıtları ekleyin, değiştirin veya silin; bitirince \"" + onayMetni + "\" düğmesine basın.";
         }
 
         private static int Dugme(Control ust, string metin, int x, int y, int genislik, Action tik)
