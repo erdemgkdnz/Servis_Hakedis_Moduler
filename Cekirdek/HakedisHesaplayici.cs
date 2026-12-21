@@ -26,13 +26,25 @@ namespace Servis_Hakedis_Uygulamasi
         public const string KalemKesinti = "KESİNTİ";
         public const string KalemVardiyaYardim = "VARDİYA YARDIM";
 
+        private readonly HakedisKurallari ozelKurallar;
         private HakedisVerisi veri;
         private HakedisAyarlari ayar;
+        private HakedisKurallari kurallar;
+        private IList<HizmetTuru> hizmetTurleri;
         private BaremTablosu barem;
         private HakedisSonucu sonuc;
         private Dictionary<string, AracHakedisi> hakedisler;
         private Dictionary<string, Arac> araclar;
         private Dictionary<string, decimal> calismaGunleri;
+
+        public HakedisHesaplayici()
+        {
+        }
+
+        public HakedisHesaplayici(HakedisKurallari kurallar)
+        {
+            ozelKurallar = kurallar;
+        }
 
         public HakedisSonucu Hesapla(HakedisVerisi girdi)
         {
@@ -46,7 +58,12 @@ namespace Servis_Hakedis_Uygulamasi
 
             veri = girdi;
             ayar = girdi.Ayarlar ?? new HakedisAyarlari();
-            barem = new BaremTablosu(girdi.Baremler);
+            kurallar = ozelKurallar ?? ayar.Kurallar ?? HakedisKurallari.Aktif ?? HakedisKurallari.Varsayilan();
+            ayar.Kurallar = kurallar;
+            hizmetTurleri = kurallar.HizmetTurleri != null && kurallar.HizmetTurleri.Count > 0
+                ? (IList<HizmetTuru>)kurallar.HizmetTurleri.Where(t => t.Aktif).ToList()
+                : HizmetTurleri.Varsayilanlar();
+            barem = new BaremTablosu(girdi.Baremler, kurallar.Tarifeler, kurallar.BaremAralikEslestir);
             sonuc = new HakedisSonucu { Ayarlar = ayar };
             sonuc.Uyarilar.AddRange(girdi.Uyarilar);
             hakedisler = new Dictionary<string, AracHakedisi>();
@@ -100,7 +117,7 @@ namespace Servis_Hakedis_Uygulamasi
             if (ayar.Donem < 1 || ayar.Donem > 12)
                 Uyar(UyariSeviyesi.Hata, "Ayarlar", "Dönem (ay) 1-12 arasında olmalı: " + ayar.Donem);
 
-            foreach (string tarife in HizmetTurleri.Tumu.Select(t => t.Tarife).Distinct())
+            foreach (string tarife in hizmetTurleri.Select(t => t.Tarife).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct())
             {
                 if (veri.Baremler.Count > 0 && !barem.TarifeVarMi(tarife))
                     Uyar(UyariSeviyesi.Uyari, "Tarifeler", "\"" + tarife + "\" tarifesi bulunamadı; bu tarifeyle fiyatlanan hizmetler 0 hesaplanacak.");
@@ -115,7 +132,7 @@ namespace Servis_Hakedis_Uygulamasi
                 string plaka = MetinYardimcisi.PlakaAnahtari(g.Plaka);
                 if (plaka.Length == 0)
                     continue;
-                string tur = MetinYardimcisi.Anahtar(HizmetTurleri.GrupVeyaTur(g.Tur));
+                string tur = MetinYardimcisi.Anahtar(HizmetTurleri.GrupVeyaTur(g.Tur, hizmetTurleri));
                 calismaGunleri[plaka + "|" + tur] = g.Gun;
             }
         }
@@ -195,19 +212,39 @@ namespace Servis_Hakedis_Uygulamasi
 
         // ------------------------------------------------------------------ hizmetler (TUTAR sayfası)
 
+        private static HizmetCalismasi CalismaBul(Arac arac, string turKodu)
+        {
+            HizmetCalismasi c;
+            if (arac.Calismalar.TryGetValue(turKodu, out c))
+                return c;
+            string anahtar = MetinYardimcisi.Anahtar(turKodu);
+            foreach (KeyValuePair<string, HizmetCalismasi> p in arac.Calismalar)
+            {
+                if (MetinYardimcisi.Anahtar(p.Key) == anahtar)
+                    return p.Value;
+            }
+            return null;
+        }
+
         private void HizmetleriHesapla(Arac arac, AracHakedisi h)
         {
             if (!arac.Sinif.HasValue)
-                Uyar(UyariSeviyesi.Uyari, "Araçlar", "Araç sınıfı (46/27/19) okunamadı; fiyat bulunamaz.", arac.Plaka);
+            {
+                IList<AracSinifiTanimi> tanimliSiniflar = kurallar.AracSiniflari != null && kurallar.AracSiniflari.Count > 0
+                    ? (IList<AracSinifiTanimi>)kurallar.AracSiniflari
+                    : AracSiniflari.Varsayilanlar();
+                string sinifEtiketi = string.Join("/", tanimliSiniflar.Select(s => s.Kapasite.ToString()));
+                Uyar(UyariSeviyesi.Uyari, "Araçlar", "Araç sınıfı (" + sinifEtiketi + ") okunamadı; fiyat bulunamaz.", arac.Plaka);
+            }
 
             bool normalGunuYazildi = false;
             decimal normalBarem = 0m;
             decimal vardiya1Barem = 0m;
 
-            foreach (HizmetTuru tur in HizmetTurleri.Tumu)
+            foreach (HizmetTuru tur in hizmetTurleri)
             {
-                HizmetCalismasi c;
-                if (!arac.Calismalar.TryGetValue(tur.Kod, out c))
+                HizmetCalismasi c = CalismaBul(arac, tur.Kod);
+                if (c == null)
                     continue;
 
                 if (c.Km <= 0 && c.TekSefer <= 0)
@@ -223,7 +260,7 @@ namespace Servis_Hakedis_Uygulamasi
 
                 decimal? fiyat;
                 string tarifeAdi = tur.Tarife;
-                if (tur.Kod == HizmetTurleri.Teknokent && arac.TeknokentOzelBarem.HasValue)
+                if (MetinYardimcisi.AyniMi(tur.Kod, HizmetTurleri.Teknokent) && arac.TeknokentOzelBarem.HasValue)
                 {
                     fiyat = arac.TeknokentOzelBarem.Value;
                     tarifeAdi = "Araca özel teknokent baremi";
@@ -238,23 +275,29 @@ namespace Servis_Hakedis_Uygulamasi
                     FiyatYokUyarisi(tur.Tarife, c.Km, arac.Sinif, arac.Plaka, tur.Kod);
 
                 decimal birim = fiyat ?? 0m;
-                decimal tutar = gun * birim * c.TekSefer / 2m;
+                decimal bolen = tur.Bolen <= 0m ? 1m : tur.Bolen;
+                decimal tutar = gun * birim * c.TekSefer * tur.Carpan / bolen;
 
-                if (tur.Kod == HizmetTurleri.Normal) normalBarem = birim;
-                if (tur.Kod == HizmetTurleri.Vardiya1) vardiya1Barem = birim;
+                if (MetinYardimcisi.AyniMi(tur.Kod, HizmetTurleri.Normal)) normalBarem = birim;
+                if (MetinYardimcisi.AyniMi(tur.Kod, HizmetTurleri.Vardiya1)) vardiya1Barem = birim;
 
                 switch (tur.OzetKolonu)
                 {
                     case OzetKolonu.Normal: h.Normal += tutar; break;
                     case OzetKolonu.Vardiya: h.Vardiya += tutar; break;
                     case OzetKolonu.Teknokent: h.Teknokent += tutar; break;
+                    case OzetKolonu.Ekstra: h.Ekstra += tutar; break;
                 }
 
-                if (tur.GunGrubu == HizmetTurleri.GrupNormal && !normalGunuYazildi)
+                if (MetinYardimcisi.AyniMi(tur.GunGrubu, HizmetTurleri.GrupNormal) && !normalGunuYazildi)
                 {
                     h.CalismaGunu = gun;
                     normalGunuYazildi = true;
                 }
+
+                string aciklama = "gün: " + gunKaynagi;
+                if (tur.Carpan != 1m || bolen != 2m)
+                    aciklama += " (×" + tur.Carpan.ToString("0.##") + "/" + bolen.ToString("0.##") + ")";
 
                 Detay(new HesapSatiri
                 {
@@ -270,7 +313,7 @@ namespace Servis_Hakedis_Uygulamasi
                     Tutar = tutar,
                     FiyatYok = fiyatYok,
                     OzetSutunu = tur.OzetKolonu.ToString(),
-                    Aciklama = "gün: " + gunKaynagi
+                    Aciklama = aciklama
                 });
             }
 
@@ -289,18 +332,21 @@ namespace Servis_Hakedis_Uygulamasi
             if (arac.VardiyaIlaveTekSefer <= 0)
                 return;
 
-            HizmetCalismasi v1;
-            decimal km = arac.Calismalar.TryGetValue(HizmetTurleri.Vardiya1, out v1) ? v1.Km : 0m;
+            string kmHizmetKodu = string.IsNullOrWhiteSpace(kurallar.HaftaSonuKmHizmeti) ? HizmetTurleri.Vardiya1 : kurallar.HaftaSonuKmHizmeti;
+            string hsTarife = string.IsNullOrWhiteSpace(kurallar.HaftaSonuTarifesi) ? Tarifeler.Vardiya : kurallar.HaftaSonuTarifesi;
+            HizmetCalismasi v1 = CalismaBul(arac, kmHizmetKodu);
+            decimal km = v1 != null ? v1.Km : 0m;
             if (km <= 0)
             {
-                Uyar(UyariSeviyesi.Uyari, "Hafta sonu ilave", "Hafta sonu ilave sefer var ama Vardiya 1 km'si yok; tutar 0.", arac.Plaka);
+                Uyar(UyariSeviyesi.Uyari, "Hafta sonu ilave", "Hafta sonu ilave sefer var ama " + kmHizmetKodu + " km'si yok; tutar 0.", arac.Plaka);
             }
 
-            decimal? fiyat = km > 0 ? barem.Bul(Tarifeler.Vardiya, ayar.Donem, km, arac.Sinif) : null;
+            decimal? fiyat = km > 0 ? barem.Bul(hsTarife, ayar.Donem, km, arac.Sinif) : null;
             if (!fiyat.HasValue && km > 0)
-                FiyatYokUyarisi(Tarifeler.Vardiya, km, arac.Sinif, arac.Plaka, KalemHaftaSonu);
+                FiyatYokUyarisi(hsTarife, km, arac.Sinif, arac.Plaka, KalemHaftaSonu);
 
-            decimal tutar = (fiyat ?? 0m) * arac.VardiyaIlaveTekSefer / 2m;
+            decimal hsBolen = kurallar.HaftaSonuBolen <= 0m ? 1m : kurallar.HaftaSonuBolen;
+            decimal tutar = (fiyat ?? 0m) * arac.VardiyaIlaveTekSefer * kurallar.HaftaSonuCarpan / hsBolen;
             h.HaftaSonuIlave += tutar;
 
             Detay(new HesapSatiri
@@ -308,7 +354,7 @@ namespace Servis_Hakedis_Uygulamasi
                 Plaka = h.Plaka,
                 AdSoyad = h.AdSoyad,
                 Kalem = KalemHaftaSonu,
-                Tarife = Tarifeler.Vardiya,
+                Tarife = hsTarife,
                 Sinif = arac.Sinif,
                 Km = km,
                 TekSefer = arac.VardiyaIlaveTekSefer,
@@ -316,7 +362,7 @@ namespace Servis_Hakedis_Uygulamasi
                 Tutar = tutar,
                 FiyatYok = !fiyat.HasValue,
                 OzetSutunu = "HaftaSonuIlave",
-                Aciklama = "vardiya baremi × ilave tek sefer / 2"
+                Aciklama = hsTarife.ToLowerInvariant() + " baremi × ilave tek sefer / " + hsBolen.ToString("0.##")
             });
         }
 
@@ -339,7 +385,7 @@ namespace Servis_Hakedis_Uygulamasi
                 bool ucretVar = sinif.HasValue && ayar.RingKmUcretleri.TryGetValue(sinif.Value, out ucret);
                 if (!ucretVar)
                 {
-                    Uyar(UyariSeviyesi.Uyari, "Ring", "Ring km ücreti bulunamadı (sınıf: " + AracSiniflari.Ad(sinif) + "); tutar 0.", r.Plaka);
+                    Uyar(UyariSeviyesi.Uyari, "Ring", "Ring km ücreti bulunamadı (sınıf: " + AracSiniflari.Ad(sinif, kurallar.AracSiniflari) + "); tutar 0.", r.Plaka);
                 }
 
                 decimal ilaveKm = r.IlaveKm + r.IlaveSefer * ayar.RingIlaveSeferKm;
@@ -378,6 +424,7 @@ namespace Servis_Hakedis_Uygulamasi
                     hatlar[no] = hat;
             }
 
+            string fmTarife = string.IsNullOrWhiteSpace(kurallar.FazlaMesaiTarifesi) ? Tarifeler.FazlaMesai : kurallar.FazlaMesaiTarifesi;
             int donemDisi = 0;
             foreach (FazlaMesaiKaydi fm in veri.FazlaMesaiKayitlari)
             {
@@ -419,11 +466,11 @@ namespace Servis_Hakedis_Uygulamasi
                     }
                 }
 
-                decimal? fiyat = km > 0 ? barem.Bul(Tarifeler.FazlaMesai, kayitDonemi ?? ayar.Donem, km, sinif) : null;
+                decimal? fiyat = km > 0 ? barem.Bul(fmTarife, kayitDonemi ?? ayar.Donem, km, sinif) : null;
                 if (!fiyat.HasValue && km > 0)
-                    FiyatYokUyarisi(Tarifeler.FazlaMesai, km, sinif, fm.Plaka, KalemFazlaMesai);
+                    FiyatYokUyarisi(fmTarife, km, sinif, fm.Plaka, KalemFazlaMesai);
 
-                decimal tutar = fiyat ?? 0m;
+                decimal tutar = (fiyat ?? 0m) * kurallar.FazlaMesaiCarpan;
                 h.FazlaMesai += tutar;
                 h.FazlaMesaiSeferSayisi++;
 
@@ -432,7 +479,7 @@ namespace Servis_Hakedis_Uygulamasi
                     Plaka = h.Plaka,
                     AdSoyad = h.AdSoyad,
                     Kalem = KalemFazlaMesai,
-                    Tarife = Tarifeler.FazlaMesai,
+                    Tarife = fmTarife,
                     Sinif = sinif,
                     Km = km,
                     TekSefer = 1,
@@ -466,7 +513,9 @@ namespace Servis_Hakedis_Uygulamasi
                 decimal tutar;
                 decimal? fiyat = null;
                 bool fiyatYok = false;
-                string tarife = Tarifeler.Standart(e.Tarife);
+                string tarife = string.IsNullOrWhiteSpace(e.Tarife)
+                    ? (string.IsNullOrWhiteSpace(kurallar.VarsayilanEkstraTarifesi) ? Tarifeler.Vardiya : kurallar.VarsayilanEkstraTarifesi)
+                    : Tarifeler.Standart(e.Tarife, kurallar.Tarifeler);
 
                 if (e.SabitTutar.HasValue)
                 {
@@ -620,17 +669,18 @@ namespace Servis_Hakedis_Uygulamasi
                     r.AracSayilari[a.Sinif.Value] = adet + 1;
                 }
 
-                foreach (HizmetTuru tur in HizmetTurleri.Tumu)
+                foreach (HizmetTuru tur in hizmetTurleri)
                 {
-                    HizmetCalismasi c;
-                    if (tur.RaporGrubu == null || !a.Calismalar.TryGetValue(tur.Kod, out c) || c.Km <= 0)
+                    HizmetCalismasi c = CalismaBul(a, tur.Kod);
+                    if (string.IsNullOrWhiteSpace(tur.RaporGrubu) || c == null || c.Km <= 0)
                         continue;
 
+                    string raporGrubu = tur.RaporGrubu.Trim();
                     SortedDictionary<int, int> grup;
-                    if (!r.HatSayilari.TryGetValue(tur.RaporGrubu, out grup))
+                    if (!r.HatSayilari.TryGetValue(raporGrubu, out grup))
                     {
                         grup = new SortedDictionary<int, int>();
-                        r.HatSayilari[tur.RaporGrubu] = grup;
+                        r.HatSayilari[raporGrubu] = grup;
                     }
                     int sinif = a.Sinif ?? 0;
                     int hat;
@@ -643,15 +693,15 @@ namespace Servis_Hakedis_Uygulamasi
                         km = new KmRaporSatiri { Km = c.Km };
                         r.KmDagilimi[c.Km] = km;
                     }
-                    Ekle(km.Koltuk, tur.RaporGrubu, sinif);
-                    Ekle(km.HatSayisi, tur.RaporGrubu, 1);
+                    Ekle(km.Koltuk, raporGrubu, sinif);
+                    Ekle(km.HatSayisi, raporGrubu, 1);
                     r.ToplamKoltuk += sinif;
                 }
             }
 
             // Km bazında tutarlar (Excel: SERVİS RAPORU E/H/K sütunları):
             //   Normal    = NORMAL;  Vardiya = NORMAL 2 + VARDİYA 1 + VARDİYA 2 + hafta sonu ilave (Vardiya 1 km'sine göre)
-            //   Teknokent = TEKNOKENT.  Excel'de NORMAL 1 bu tabloya girmiyor; aynısı korunur.
+            //   Teknokent = TEKNOKENT.  Excel'de NORMAL 1 bu tabloya girmiyor; kurallardaki ServisRaporuTutarinaDahil ile yönetilir.
             foreach (HesapSatiri d in sonuc.Detaylar)
             {
                 if (!d.Km.HasValue)
@@ -661,8 +711,8 @@ namespace Servis_Hakedis_Uygulamasi
                     grup = "Vardiya";
                 else
                 {
-                    HizmetTuru tur = HizmetTurleri.Bul(d.Kalem);
-                    if (tur == null || tur.Kod == HizmetTurleri.Normal1)
+                    HizmetTuru tur = HizmetTurleri.Bul(d.Kalem, hizmetTurleri);
+                    if (tur == null || !tur.ServisRaporuTutarinaDahil)
                         continue;
                     grup = tur.OzetKolonu == OzetKolonu.Vardiya ? "Vardiya" : tur.OzetKolonu.ToString();
                 }
@@ -710,7 +760,7 @@ namespace Servis_Hakedis_Uygulamasi
 
             Uyar(UyariSeviyesi.Uyari, "Fiyat bulunamadı",
                 kalem + ": \"" + tarife + "\" tarifesinde " + ayar.Donem + ". ay, " + km.ToString("0.##") + " km, "
-                + (sinif.HasValue ? AracSiniflari.Ad(sinif) + " (" + sinif + ")" : "sınıfı bilinmeyen araç")
+                + (sinif.HasValue ? AracSiniflari.Ad(sinif, kurallar.AracSiniflari) + " (" + sinif + ")" : "sınıfı bilinmeyen araç")
                 + " için fiyat yok; tutar 0." + ek, plaka);
         }
     }

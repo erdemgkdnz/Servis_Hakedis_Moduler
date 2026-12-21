@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data;
 using System.IO;
 using System.Text;
 using ClosedXML.Excel;
@@ -12,7 +13,7 @@ namespace Servis_Hakedis_Uygulamasi
     /// </summary>
     public static class SablonOlusturucu
     {
-        private static readonly string[] AracSutunlari =
+        private static readonly string[] VarsayilanAracSutunlari =
         {
             "Plaka", "Servis No", "Ad Soyad", "Telefon", "Bölge", "Araç Sınıfı",
             "Normal Km", "Normal Tek Sefer", "Normal 1 Km", "Normal 1 Tek Sefer", "Normal 2 Km", "Normal 2 Tek Sefer",
@@ -20,45 +21,99 @@ namespace Servis_Hakedis_Uygulamasi
             "Teknokent Özel Barem", "Vardiya İlave Tek Sefer"
         };
 
-        /// <summary>Boş şablon: ayarlar, takvim ve tarifeler dolu (örnek değerlerle), veri sayfaları yalnızca başlıklı.</summary>
-        public static void BosSablonKaydet(string yol, int donem, int yil)
+        public static string[] AracSutunlariniOlustur(HakedisKurallari kurallar = null)
         {
-            Kaydet(yol, donem, yil, false);
+            HakedisKurallari k = kurallar;
+            if (k == null || k.HizmetTurleri == null || k.HizmetTurleri.Count == 0)
+                return VarsayilanAracSutunlari;
+
+            List<string> sutunlar = new List<string>
+            {
+                "Plaka", "Servis No", "Ad Soyad", "Telefon", "Bölge", "Araç Sınıfı"
+            };
+            foreach (HizmetTuru h in k.HizmetTurleri)
+            {
+                if (!h.Aktif || string.IsNullOrWhiteSpace(h.Kod))
+                    continue;
+                sutunlar.Add(h.Kod + " Km");
+                sutunlar.Add(h.Kod + " Tek Sefer");
+            }
+            sutunlar.Add("Teknokent Özel Barem");
+            sutunlar.Add("Vardiya İlave Tek Sefer");
+            return sutunlar.ToArray();
+        }
+
+        /// <summary>Boş şablon: aktif profildeki ayarlar, takvim, tarifeler ve hizmet sütunlarıyla oluşturulur.</summary>
+        public static void BosSablonKaydet(string yol, int donem, int yil, HakedisProfili profil = null)
+        {
+            Kaydet(yol, donem, yil, false, profil ?? ParametreDeposu.AktifProfil);
         }
 
         /// <summary>Örnek veriyle dolu şablon (uygulamayı denemek için; plakalar ve isimler uydurmadır).</summary>
-        public static void OrnekVeriKaydet(string yol, int donem, int yil)
+        public static void OrnekVeriKaydet(string yol, int donem, int yil, HakedisProfili profil = null)
         {
-            Kaydet(yol, donem, yil, true);
+            Kaydet(yol, donem, yil, true, profil);
         }
 
-        private static void Kaydet(string yol, int donem, int yil, bool ornek)
+        private static void Kaydet(string yol, int donem, int yil, bool ornek, HakedisProfili profil)
         {
+            HakedisKurallari kurallar = profil != null ? profil.Kurallar : null;
             using (XLWorkbook wb = new XLWorkbook())
             {
                 AciklamaSayfasi(wb, ornek);
 
-                Sayfa(wb, "Ayarlar", new[] { "Ayar", "Değer", "Açıklama" }, new List<object[]>
+                List<object[]> ayarSatirlari = new List<object[]>
                 {
                     new object[] { "Dönem", donem, "Hakediş ayı (1-12)" },
                     new object[] { "Yıl", yil, "" },
-                    new object[] { "KDV Oranı", "%20", "" },
-                    new object[] { "Tevkifat Oranı", "5/10", "KDV'nin tevkif edilen kısmı (servis taşımacılığı: 5/10)" },
-                    new object[] { "Ring Km Ücreti 46", 15, "Otobüs ring km ücreti" },
-                    new object[] { "Ring Km Ücreti 27", 12, "Midibüs ring km ücreti" },
-                    new object[] { "Ring Km Ücreti 19", 8, "Minibüs ring km ücreti" },
-                    new object[] { "Ring İlave Sefer Km", 4, "Ring ilave seferi başına sayılan km" },
-                    new object[] { "Varsayılan İş Günü", 22, "Takvimde gün yoksa kullanılır" }
-                });
+                    new object[] { "KDV Oranı", profil != null ? "%" + (profil.VarsayilanKdvOrani * 100m).ToString("0.##") : "%20", "" },
+                    new object[] { "Tevkifat Oranı", profil != null ? SonucTablolari.Kesir(profil.VarsayilanTevkifatOrani) : "5/10", "KDV'nin tevkif edilen kısmı (servis taşımacılığı: 5/10)" }
+                };
+
+                if (profil != null && profil.RingKmUcretleri.Count > 0)
+                {
+                    foreach (int sinif in VeriTabloDonusturucu.SinifKapasiteleri(kurallar, profil.Baremler, profil.RingKmUcretleri))
+                    {
+                        decimal ucret;
+                        profil.RingKmUcretleri.TryGetValue(sinif, out ucret);
+                        ayarSatirlari.Add(new object[] { "Ring Km Ücreti " + sinif, ucret, AracSiniflari.Ad(sinif, kurallar != null ? kurallar.AracSiniflari : null) + " ring km ücreti" });
+                    }
+                }
+                else
+                {
+                    ayarSatirlari.Add(new object[] { "Ring Km Ücreti 46", 15, "Otobüs ring km ücreti" });
+                    ayarSatirlari.Add(new object[] { "Ring Km Ücreti 27", 12, "Midibüs ring km ücreti" });
+                    ayarSatirlari.Add(new object[] { "Ring Km Ücreti 19", 8, "Minibüs ring km ücreti" });
+                }
+
+                ayarSatirlari.Add(new object[] { "Ring İlave Sefer Km", profil != null ? profil.RingIlaveSeferKm : 4m, "Ring ilave seferi başına sayılan km" });
+                ayarSatirlari.Add(new object[] { "Varsayılan İş Günü", profil != null ? profil.VarsayilanIsGunu : 22m, "Takvimde gün yoksa kullanılır" });
+
+                Sayfa(wb, "Ayarlar", new[] { "Ayar", "Değer", "Açıklama" }, ayarSatirlari);
 
                 List<object[]> takvim = new List<object[]>();
-                foreach (string tur in new[] { "NORMAL", "VARDİYA 1", "VARDİYA 2" })
+                if (profil != null && profil.Takvim != null && profil.Takvim.Count > 0)
                 {
-                    object[] satir = new object[13];
-                    satir[0] = tur;
-                    for (int ay = 1; ay <= 12; ay++)
-                        satir[ay] = 22;
-                    takvim.Add(satir);
+                    DataTable dtTakvim = VeriTabloDonusturucu.TakvimTablosu(profil.Takvim, kurallar);
+                    foreach (System.Data.DataRow dr in dtTakvim.Rows)
+                    {
+                        object[] satir = new object[13];
+                        satir[0] = dr["Tür"];
+                        for (int ay = 1; ay <= 12; ay++)
+                            satir[ay] = dr[ay.ToString()] == DBNull.Value ? (object)(profil != null ? profil.VarsayilanIsGunu : 22m) : dr[ay.ToString()];
+                        takvim.Add(satir);
+                    }
+                }
+                else
+                {
+                    foreach (string tur in new[] { "NORMAL", "VARDİYA 1", "VARDİYA 2" })
+                    {
+                        object[] satir = new object[13];
+                        satir[0] = tur;
+                        for (int ay = 1; ay <= 12; ay++)
+                            satir[ay] = 22;
+                        takvim.Add(satir);
+                    }
                 }
                 string[] takvimBasliklari = new string[13];
                 takvimBasliklari[0] = "Tür";
@@ -66,21 +121,58 @@ namespace Servis_Hakedis_Uygulamasi
                     takvimBasliklari[ay] = ay.ToString();
                 Sayfa(wb, "Takvim", takvimBasliklari, takvim);
 
-                Sayfa(wb, "Tarifeler", new[] { "Tarife", "Dönem", "Km", "46", "27", "19" }, OrnekTarifeler());
+                if (profil != null && profil.Baremler != null && profil.Baremler.Count > 0)
+                {
+                    List<int> siniflar = VeriTabloDonusturucu.SinifKapasiteleri(kurallar, profil.Baremler);
+                    List<string> tarifeBaslik = new List<string> { "Tarife", "Dönem", "Km" };
+                    foreach (int s in siniflar)
+                        tarifeBaslik.Add(s.ToString());
+                    List<object[]> tarifeSatirlari = new List<object[]>();
+                    foreach (BaremSatiri b in profil.Baremler)
+                    {
+                        object[] row = new object[3 + siniflar.Count];
+                        row[0] = b.Tarife;
+                        row[1] = b.Donem.HasValue ? (object)b.Donem.Value : null;
+                        row[2] = b.Km;
+                        for (int i = 0; i < siniflar.Count; i++)
+                        {
+                            decimal f;
+                            row[3 + i] = b.Fiyatlar.TryGetValue(siniflar[i], out f) ? (object)f : null;
+                        }
+                        tarifeSatirlari.Add(row);
+                    }
+                    Sayfa(wb, "Tarifeler", tarifeBaslik.ToArray(), tarifeSatirlari);
+                }
+                else
+                {
+                    Sayfa(wb, "Tarifeler", new[] { "Tarife", "Dönem", "Km", "46", "27", "19" }, OrnekTarifeler());
+                }
 
-                Sayfa(wb, "Araclar", AracSutunlari, ornek ? new List<object[]>
+                string[] aracSutunlari = ornek ? VarsayilanAracSutunlari : AracSutunlariniOlustur(kurallar);
+                Sayfa(wb, "Araclar", aracSutunlari, ornek ? new List<object[]>
                 {
                     new object[] { "06 ORN 001", "101", "ÖRNEK SÜRÜCÜ 1", "", "ÖRNEK BÖLGE A", 46, 40, 2, null, null, null, null, 60, 2, null, null, null, null, null, 4 },
                     new object[] { "06 ORN 002", "102", "ÖRNEK SÜRÜCÜ 2", "", "ÖRNEK BÖLGE B", 27, null, null, null, null, null, null, null, null, 90, 2, null, null, null, 0 },
                     new object[] { "06 ORN 003", "103", "ÖRNEK SÜRÜCÜ 3", "", "ÖRNEK BÖLGE C", 19, null, null, null, null, null, null, null, null, null, null, 60, 2, null, 0 },
                 } : new List<object[]>());
 
-                Sayfa(wb, "Hatlar", new[] { "Hat No", "Hat Adı", "Km" }, new List<object[]>
+                List<object[]> hatSatirlari;
+                if (!ornek && profil != null && profil.Hatlar != null && profil.Hatlar.Count > 0)
                 {
-                    new object[] { 1, "ÖRNEK HAT 1", 90 },
-                    new object[] { 2, "ÖRNEK HAT 2", 110 },
-                    new object[] { 3, "ÖRNEK HAT 3", 60 }
-                });
+                    hatSatirlari = new List<object[]>();
+                    foreach (Hat h in profil.Hatlar)
+                        hatSatirlari.Add(new object[] { h.HatNo, h.HatAdi, h.Km });
+                }
+                else
+                {
+                    hatSatirlari = new List<object[]>
+                    {
+                        new object[] { 1, "ÖRNEK HAT 1", 90 },
+                        new object[] { 2, "ÖRNEK HAT 2", 110 },
+                        new object[] { 3, "ÖRNEK HAT 3", 60 }
+                    };
+                }
+                Sayfa(wb, "Hatlar", new[] { "Hat No", "Hat Adı", "Km" }, hatSatirlari);
 
                 Sayfa(wb, "Ring", new[] { "Plaka", "Koltuk", "Günlük Km", "Gün Sayısı", "İlave Sefer", "Açıklama" }, ornek ? new List<object[]>
                 {
@@ -115,9 +207,14 @@ namespace Servis_Hakedis_Uygulamasi
             }
         }
 
+        public static List<object[]> VarsayilanOrnekTarifeSatirlari()
+        {
+            return OrnekTarifeler();
+        }
+
         /// <summary>
         /// Örnek barem değerleri (HAKEDIS Excel şablonundaki örnek sayılar: 40 km'den 200 km'ye 10'ar km).
-        /// GERÇEK TARİFELERİ BURAYA DEĞİL, ŞABLONUN "Tarifeler" SAYFASINA YAZIN.
+        /// GERÇEK TARİFELERİ "Parametre & Veri Yönetimi" EKRANINDAN VEYA ŞABLONUN "Tarifeler" SAYFASINDAN DEĞİŞTİREBİLİRSİNİZ.
         /// </summary>
         public static List<object[]> OrnekTarifeler()
         {

@@ -16,12 +16,12 @@ namespace Servis_Hakedis_Uygulamasi
     {
         // Bağlantı bilgisi koda yazılmaz; BaglantiYoneticisi "Bağlantı Ayarları" ekranından veya App.config'ten okur
         string connectionString = "";
-        Dictionary<string, ServisFiyatModel> servisFiyatlari = new Dictionary<string, ServisFiyatModel>();
+        Dictionary<string, ServisFiyatModel> servisFiyatlari = new Dictionary<string, ServisFiyatModel>(StringComparer.OrdinalIgnoreCase);
         private bool isRunning = false;
         private CancellationTokenSource iptalKaynagi;
 
-        // FiyatListesi.xlsx içindeki "Boş Sefer | - | ..." satırının anahtarı
-        private const string BosSeferAnahtari = "Boş Sefer, -";
+        // Varsayılan Boş Sefer anahtarı (aktif profildeki GpsAyarlari üzerinden değiştirilebilir)
+        private const string VarsayilanBosSeferAnahtari = "Boş Sefer, -";
         private const string LogoDosyaAdi = "TUSAS_logo.png";
         private const string FiyatListesiDosyaAdi = "FiyatListesi.xlsx";
 
@@ -179,12 +179,35 @@ namespace Servis_Hakedis_Uygulamasi
             f.Show(this);
         }
 
+        // "Parametre, Tarife ve Fiyat Yönetimi" düğmesi: tüm statik verileri uygulama içinden değiştirir
+        private void btnParametreYonetimi_Click(object sender, EventArgs e)
+        {
+            using (ParametreYonetimForm f = new ParametreYonetimForm(4))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK)
+                    return;
+            }
+
+            LoadFiyatlarExcel();
+            if (button1.Enabled && !string.IsNullOrWhiteSpace(connectionString))
+                LoadPlakas();
+        }
+
+        private GpsEkraniAyarlari GpsAyarlari()
+        {
+            return ParametreDeposu.AktifProfil.GpsAyarlari ?? GpsEkraniAyarlari.Varsayilan();
+        }
+
         private void LoadPlakas()
         {
             try
             {
+                string sorgu = GpsAyarlari().PlakaSorgusu;
+                if (string.IsNullOrWhiteSpace(sorgu))
+                    sorgu = "SELECT DISTINCT PLATE FROM MOBILEUNIT WHERE PLATE IS NOT NULL ORDER BY PLATE";
+
                 using (SqlConnection conn = new SqlConnection(connectionString))
-                using (SqlCommand cmd = new SqlCommand("SELECT DISTINCT PLATE FROM MOBILEUNIT WHERE PLATE IS NOT NULL ORDER BY PLATE", conn))
+                using (SqlCommand cmd = new SqlCommand(sorgu, conn))
                 {
                     conn.Open();
 
@@ -195,7 +218,8 @@ namespace Servis_Hakedis_Uygulamasi
 
                         while (dr.Read())
                         {
-                            comboBox1.Items.Add(dr["PLATE"].ToString());
+                            if (dr.FieldCount > 0 && dr[0] != DBNull.Value)
+                                comboBox1.Items.Add(dr[0].ToString());
                         }
                     }
                     comboBox1.SelectedIndex = 0;
@@ -209,13 +233,11 @@ namespace Servis_Hakedis_Uygulamasi
 
         private string FiyatListesiYolunuBul()
         {
-            string[] adaylar =
-            {
-                // 1) Uygulamanın (exe'nin) bulunduğu klasör (Visual Studio'da: Copy to Output Directory = Copy if newer)
-                Path.Combine(Application.StartupPath, FiyatListesiDosyaAdi),
-                // 2) Eski sabit konum: geçiş dönemi için bırakıldı, herkes 1. yöntemi kullanınca silinebilir
-                @"C:\Users\a15583\source\repos\Servis_Hakedis_Uygulamasi\FiyatListesi.xlsx"
-            };
+            GpsEkraniAyarlari ayar = GpsAyarlari();
+            List<string> adaylar = new List<string>();
+            if (!string.IsNullOrWhiteSpace(ayar.FiyatListesiYolu))
+                adaylar.Add(ayar.FiyatListesiYolu);
+            adaylar.Add(Path.Combine(Application.StartupPath, FiyatListesiDosyaAdi));
 
             foreach (string aday in adaylar)
             {
@@ -223,9 +245,12 @@ namespace Servis_Hakedis_Uygulamasi
                     return aday;
             }
 
-            // 3) Bulunamazsa kullanıcıya sorulur
-            MessageBox.Show("Fiyat listesi (" + FiyatListesiDosyaAdi + ") uygulama klasöründe bulunamadı.\nLütfen dosyayı seçin.",
-                "Fiyat Listesi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // Bulunamazsa kullanıcıya sorulur (ya da Parametre Yönetimi ekranından elle girilebilir)
+            DialogResult secim = MessageBox.Show("Fiyat listesi (" + FiyatListesiDosyaAdi + ") uygulama klasöründe bulunamadı.\n"
+                + "Şimdi bir Excel fiyat listesi seçmek ister misiniz? (Hayır derseniz \"Parametre, Tarife ve Fiyat Yönetimi\" ekranından da fiyat girebilirsiniz.)",
+                "Fiyat Listesi", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (secim != DialogResult.Yes)
+                return null;
 
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
@@ -233,7 +258,11 @@ namespace Servis_Hakedis_Uygulamasi
                 ofd.Filter = "Excel Dosyası (*.xlsx)|*.xlsx";
                 ofd.FileName = FiyatListesiDosyaAdi;
 
-                return ofd.ShowDialog() == DialogResult.OK ? ofd.FileName : null;
+                if (ofd.ShowDialog() != DialogResult.OK)
+                    return null;
+
+                ayar.FiyatListesiYolu = ofd.FileName;
+                return ofd.FileName;
             }
         }
 
@@ -241,40 +270,36 @@ namespace Servis_Hakedis_Uygulamasi
         {
             try
             {
-                string filePath = FiyatListesiYolunuBul();
-                if (filePath == null)
+                GpsEkraniAyarlari ayar = GpsAyarlari();
+                List<GpsFiyatSatiri> satirlar = ayar.FiyatSatirlari;
+
+                // Profilde kayıtlı fiyat satırı yoksa Excel dosyasından oku
+                if (satirlar == null || satirlar.Count == 0)
                 {
-                    MessageBox.Show("Fiyat listesi seçilmedi. Tutarlar hesaplanamayacak.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
+                    string filePath = FiyatListesiYolunuBul();
+                    if (filePath == null)
+                        return;
+
+                    satirlar = ParametreDeposu.FiyatListesiExcelOku(filePath);
+                    ayar.FiyatSatirlari = satirlar;
                 }
 
-                using (var workbook = new XLWorkbook(filePath))
+                servisFiyatlari.Clear();
+                foreach (GpsFiyatSatiri s in satirlar)
                 {
-                    var worksheet = workbook.Worksheet(1);
-
-                    var rows = worksheet.RangeUsed().RowsUsed().Skip(1);
-
-                    servisFiyatlari.Clear();
-
-                    foreach (var row in rows)
+                    if (string.IsNullOrWhiteSpace(s.ServisTipi))
+                        continue;
+                    servisFiyatlari[s.Anahtar()] = new ServisFiyatModel
                     {
-                        string servisTipi = row.Cell(1).GetValue<string>().Trim();
-                        string kilometre = row.Cell(2).GetValue<string>().Trim();
-
-                        string anahtar = $"{servisTipi}, {kilometre}";
-
-                        servisFiyatlari[anahtar] = new ServisFiyatModel
-                        {
-                            MinibusFiyat = row.Cell(3).GetValue<decimal>(),
-                            MidibusFiyat = row.Cell(4).GetValue<decimal>(),
-                            OtobusFiyat = row.Cell(5).GetValue<decimal>()
-                        };
-                    }
+                        MinibusFiyat = s.MinibusFiyat,
+                        MidibusFiyat = s.MidibusFiyat,
+                        OtobusFiyat = s.OtobusFiyat
+                    };
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Excel fiyatları okunurken hata oluştu: " + ex.Message);
+                MessageBox.Show("Fiyat listesi yüklenirken hata oluştu: " + ex.Message);
             }
         }
 
@@ -404,8 +429,13 @@ namespace Servis_Hakedis_Uygulamasi
             if (!dt.Columns.Contains("Toplam Tutar"))
                 dt.Columns.Add("Toplam Tutar", typeof(decimal));
 
+            GpsEkraniAyarlari gpsAyar = GpsAyarlari();
+            string bosAnahtar = string.IsNullOrWhiteSpace(gpsAyar.BosSeferAnahtari) ? VarsayilanBosSeferAnahtari : gpsAyar.BosSeferAnahtari;
+            string tekMetin = string.IsNullOrWhiteSpace(gpsAyar.TekSeferDurumMetni) ? "1 Tek" : gpsAyar.TekSeferDurumMetni;
+            string bosMetin = string.IsNullOrWhiteSpace(gpsAyar.BosSeferDurumMetni) ? "Boş Sefer" : gpsAyar.BosSeferDurumMetni;
+
             ServisFiyatModel bosSeferModel;
-            servisFiyatlari.TryGetValue(BosSeferAnahtari, out bosSeferModel);
+            servisFiyatlari.TryGetValue(bosAnahtar, out bosSeferModel);
 
             foreach (DataRow row in dt.Rows)
             {
@@ -429,7 +459,7 @@ namespace Servis_Hakedis_Uygulamasi
                 }
                 else if (!servisFiyatlari.ContainsKey(excelAnahtari))
                 {
-                    rapor.Ekle($"Vardiya kodu fiyat listesinde yok: \"{vardiyaKodu}\"");
+                    rapor.Ekle($"Vardiya kodu fiyat listesinde yok: \"{vardiyaKodu}\" ({excelAnahtari})");
                 }
                 else
                 {
@@ -453,15 +483,14 @@ namespace Servis_Hakedis_Uygulamasi
                     string giris = row["Giriş Hakediş Durumu"]?.ToString() ?? "";
                     string cikis = row["Çıkış Hakediş Durumu"]?.ToString() ?? "";
 
-                    decimal valGiris = giris.Contains("1 Tek") ? 1m : 0m;
-                    decimal valCikis = cikis.Contains("1 Tek") ? 1m : 0m;
+                    decimal valGiris = giris.IndexOf(tekMetin, StringComparison.OrdinalIgnoreCase) >= 0 ? 1m : 0m;
+                    decimal valCikis = cikis.IndexOf(tekMetin, StringComparison.OrdinalIgnoreCase) >= 0 ? 1m : 0m;
 
                     decimal adet = (valGiris + valCikis) / 2m;
                     hakedisTutari = adet * birimFiyat;
 
-                    // Özet sorgusundaki kuralla aynı: giriş veya çıkış "Boş Sefer" ise 1 boş sefer sayılır,
-                    // fiyat FiyatListesi.xlsx'teki "Boş Sefer" satırından araç tipine göre alınır
-                    if ((IsBosSefer(giris) || IsBosSefer(cikis)) && bosSeferModel != null)
+                    // Özet sorgusundaki kuralla aynı: giriş veya çıkış "Boş Sefer" ise 1 boş sefer sayılır
+                    if ((IsBosSefer(giris, bosMetin) || IsBosSefer(cikis, bosMetin)) && bosSeferModel != null)
                     {
                         bosSeferTutari = FiyatSec(bosSeferModel, kapasite);
                     }
@@ -479,8 +508,9 @@ namespace Servis_Hakedis_Uygulamasi
             if (!dt.Columns.Contains("Toplam Boş Sefer"))
                 return;
 
+            string bosAnahtar = string.IsNullOrWhiteSpace(GpsAyarlari().BosSeferAnahtari) ? VarsayilanBosSeferAnahtari : GpsAyarlari().BosSeferAnahtari;
             ServisFiyatModel bosSeferModel;
-            if (!servisFiyatlari.TryGetValue(BosSeferAnahtari, out bosSeferModel))
+            if (!servisFiyatlari.TryGetValue(bosAnahtar, out bosSeferModel))
                 return;
 
             // Özet sorgusunda servis kapasitesi olmadığı için araç tipi bilinmiyor.
@@ -502,18 +532,22 @@ namespace Servis_Hakedis_Uygulamasi
 
         private static decimal FiyatSec(ServisFiyatModel fiyatModel, string kapasite)
         {
-            if (kapasite.Contains("46"))
-                return fiyatModel.OtobusFiyat;
-            if (kapasite.Contains("27"))
-                return fiyatModel.MidibusFiyat;
-            if (kapasite.Contains("19"))
-                return fiyatModel.MinibusFiyat;
+            int? sinif = MetinYardimcisi.Sinif(kapasite);
+            if (sinif.HasValue)
+            {
+                if (sinif.Value >= AracSiniflari.Otobus)
+                    return fiyatModel.OtobusFiyat;
+                if (sinif.Value >= AracSiniflari.Midibus)
+                    return fiyatModel.MidibusFiyat;
+                if (sinif.Value > 0)
+                    return fiyatModel.MinibusFiyat;
+            }
             return 0m;
         }
 
-        private static bool IsBosSefer(string durum)
+        private static bool IsBosSefer(string durum, string beklenen = "Boş Sefer")
         {
-            return string.Equals(durum?.Trim(), "Boş Sefer", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(durum?.Trim(), beklenen, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool FiyatYok(object birimFiyat)
@@ -584,25 +618,7 @@ namespace Servis_Hakedis_Uygulamasi
 
         private string ConvertVardiyaKoduToExcelKey(string kod)
         {
-            if (string.IsNullOrEmpty(kod)) return string.Empty;
-
-            string upperKod = kod.ToUpper().Trim();
-
-            switch (upperKod)
-            {
-                case "N":
-                    return "Normal, 20";
-                case "V1":
-                    return "Vardiya, 20";
-                case "V2":
-                    return "Vardiya, 20";
-                case "V3":
-                    return "Vardiya, 20";
-                case "19F":
-                    return "Vardiya, 20";
-                default:
-                    return kod;
-            }
+            return GpsAyarlari().VardiyaAnahtariBul(kod);
         }
 
         private void btnGeri_Click(object sender, EventArgs e)
@@ -611,13 +627,30 @@ namespace Servis_Hakedis_Uygulamasi
             panel1.Visible = true;
         }
 
+        private string GpsBaseSorgusunuAl()
+        {
+            string profilSorgu = GpsAyarlari().BaseQuery;
+            if (!string.IsNullOrWhiteSpace(profilSorgu))
+                return profilSorgu;
+
+            string sqlDosya = ParametreDeposu.GpsSqlDosyasiYolu(Application.StartupPath);
+            if (File.Exists(sqlDosya))
+            {
+                string metin = File.ReadAllText(sqlDosya, System.Text.Encoding.UTF8);
+                if (!string.IsNullOrWhiteSpace(metin))
+                    return metin;
+            }
+
+            return @"
+
+                )";
+        }
+
         private DataTable GetServisData(DateTime basTarih, DateTime bitTarih, string plaka, bool isSummary, CancellationToken token)
         {
             using (SqlConnection conn = new SqlConnection(connectionString))
             {
-                string baseQuery = @"
-
-                )";
+                string baseQuery = GpsBaseSorgusunuAl();
 
                 string finalQuery;
                 if (isSummary)
@@ -627,10 +660,6 @@ namespace Servis_Hakedis_Uygulamasi
                         Plaka,
                         HatNo,
                         VardiyaGrubu,
-                        --count(*) as [Toplam Sefer],
-                        --sum(case when [Giriş Hakediş Durumu] in '1 Tek' then 1 else 0 end) as [Toplam Giriş Hakediş],
-                        --sum(case when [Çıkış Hakediş Durumu] in ('1 Tek', 'Boş Sefer') then 1 else 0 end) as [Toplam Çıkış Hakediş]
-
                         sum(case when [Giriş Hakediş Durumu] = '1 Tek' or [Çıkış Hakediş Durumu] = '1 Tek' then 1 else 0 end) as [Toplam 1 Tek],
                         sum(case when [Giriş Hakediş Durumu] = 'Boş Sefer' or [Çıkış Hakediş Durumu] = 'Boş Sefer' then 1 else 0 end) as [Toplam Boş Sefer],
                         sum(case when [Giriş Hakediş Durumu] = '1 Tek (GPS Hatalı)' or [Çıkış Hakediş Durumu] = '1 Tek (GPS Hatalı)' then 1 else 0 end) as [Toplam 1 Tek (GPS Hatalı)]

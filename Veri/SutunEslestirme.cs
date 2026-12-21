@@ -129,16 +129,18 @@ namespace Servis_Hakedis_Uygulamasi
             return a;
         }
 
-        /// <summary>Varsayılanlara uygulama klasöründeki SutunEslestirme.txt dosyasını ekler (varsa).</summary>
+        /// <summary>Varsayılanlara uygulama klasöründeki ve kullanıcı ayarlarındaki SutunEslestirme.txt dosyasını ekler (varsa).</summary>
         public static SutunEslestirmeAyarlari Yukle(string klasor)
         {
             SutunEslestirmeAyarlari a = Varsayilan();
-            if (string.IsNullOrEmpty(klasor))
-                return a;
-
-            string yol = Path.Combine(klasor, DosyaAdi);
-            if (File.Exists(yol))
-                a.DosyadanEkle(yol);
+            if (!string.IsNullOrEmpty(klasor))
+            {
+                string yol = Path.Combine(klasor, DosyaAdi);
+                if (File.Exists(yol))
+                    a.DosyadanEkle(yol);
+            }
+            if (File.Exists(ParametreDeposu.KullaniciSutunEslestirmeDosyasi))
+                a.DosyadanEkle(ParametreDeposu.KullaniciSutunEslestirmeDosyasi);
             return a;
         }
 

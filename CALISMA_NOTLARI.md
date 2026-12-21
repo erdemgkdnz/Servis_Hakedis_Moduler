@@ -16,6 +16,43 @@ Son güncelleme: 21.12.2026
 
 ---
 
+## 3. aşama (21.12.2026): Tam Modüler Veri, Profil Yönetimi ve Canlı Veri Düzenleyici
+
+İstek: "Verileri statik değil modüler yapmak, istenildiği an tüm verileri ve kuralları kod derlemeden değiştirebilmek."
+
+### Ne eklendi / değişti
+
+1. **Çekirdek kurallar tamamen dinamikleştirildi (`Cekirdek/`):**
+   - `HizmetTurleri`, `Tarifeler` ve `AracSiniflari` sabit/salt-okunur olmaktan çıkarılıp `HakedisKurallari` modeli üzerinden çalışma anında değiştirilebilir hale getirildi.
+   - Yeni hizmet türleri (özel tarife, takvim türü, çarpan/bölen katsayısı, kısa kodlar, rapor grubu), yeni araç sınıfları (örn. 16, 35 kişilik vb.) ve tarife eş anlamlıları kod değiştirmeden eklenebilir.
+   - İsteğe bağlı **"Ara km değerlerini bir üst barem kademesine yuvarla"** (`BaremAralikEslestir`) kuralı eklendi (varsayılan kapalı; Excel `SUMIFS` tam eşleşmesi korunur).
+   - `HakedisHesaplayici` tüm kuralları dışarıdan (`HakedisKurallari` / `HakedisAyarlari.Kurallar`) alır.
+2. **Kalıcı Profil & Parametre Deposu (`Veri/ParametreDeposu.cs`):**
+   - Farklı dönem veya sözleşmeler için birden fazla profil (*"Varsayılan"*, *"2027 Ocak Tarifesi"* vb.) oluşturulup kaydedilebilir (`%AppData%\ServisHakedis\Profiller\`).
+   - Profiller XML veya Excel (`.xlsx`) olarak dışa aktarılabilir; mevcut `HAKEDIS.xlsm`, veri şablonu veya JSON dosyalarından tek tıkla tarife/takvim/hat içe aktarılabilir.
+   - Barem fiyatlarına tek tıkla **yüzdesel toplu zam / indirim (%)** uygulanabilir.
+   - Kaynakta eksik olan tarife, takvim ve hat tabloları aktif profilden otomatik tamamlanabilir veya profildeki tarifelerin kaynaktaki eski tarifeleri ezmesi seçilebilir.
+3. **Parametre, Tarife ve Kural Yönetimi Ekranı (`Arayuz/ParametreYonetimForm.cs`):**
+   - Hem ilk ekrandan (`Form1`) hem de `HakedisForm` üst çubuğundan açılır (6 sekme):
+     1. *Barem & Tarifeler* (düzenleme, toplu % zam/indirim, Excel/JSON içe-dışa aktarma)
+     2. *Hizmet Türleri & Sınıflar* (hizmet ekleme/düzenleme, katsayılar, araç sınıfları, tarife eş anlamlıları)
+     3. *Takvim & Genel Oranlar* (12 aylık iş günleri matrisi, KDV, tevkifat, sınıf bazlı ring km ücretleri)
+     4. *Hat Listesi* (fazla mesai hat-km tablosu)
+     5. *GPS Ekranı (1 Tek & Fiyat Listesi)* (`Form1`'deki sabit `N → Normal, 20` / `V1 → Vardiya, 20` eşleştirmeleri ve `FiyatListesi.xlsx` satırlarını uygulama içinden düzenleme)
+     6. *Sütun Eşleştirme & SQL Sorguları* (`SutunEslestirme.txt`, `HakedisSorgulari.sql` ve `Form1` SQL sorgularını uygulama içinden düzenleme)
+4. **Canlı Veri Düzenleyici (`Arayuz/VeriDuzenleyiciForm.cs` & `Veri/VeriTabloDonusturucu.cs`):**
+   - `HakedisForm` üzerindeki **"Verileri Düzenle..."** düğmesiyle yüklenen kaynaklardaki **10 tablonun tamamı** (`Araclar`, `Tarifeler`, `Takvim`, `Ayarlar`, `Hatlar`, `Ring`, `Fazla Mesai`, `Ekstra`, `Ek Kalemler`, `Calisma Gunleri`) uygulama içinde hücre hücre değiştirilebilir, satır eklenip silinebilir, hiç dış dosya olmadan sıfırdan veri girilebilir, `.xlsx` veya `.json` olarak kaydedilip anında hesaplatılabilir.
+5. **İlk Ekran (`Form1.cs`) statik kodlardan arındırıldı:**
+   - Sabit geliştirici dosya yolu (`C:\Users\a15583\...`), sabit `switch` (`ConvertVardiyaKoduToExcelKey`), sabit `46/27/19` metin kontrolü ve sabit plaka/veri SQL sorguları kaldırılıp `ParametreDeposu.AktifProfil.GpsAyarlari`'na bağlandı.
+
+Yeni eklenen dosyalar (eski tip `.csproj` kullanılıyorsa projeye eklenmeli):
+- `Veri/ParametreDeposu.cs`
+- `Veri/VeriTabloDonusturucu.cs`
+- `Arayuz/ParametreYonetimForm.cs`
+- `Arayuz/VeriDuzenleyiciForm.cs`
+
+---
+
 ## 2. aşama (21.12.2026): HAKEDIS Excel'inin mantığı + modüler veri + kolay SQL
 
 İstek: "Uygulamanın çalışma mantığını HAKEDIS_2026.xlsm gibi yap, SQL bağlamayı kolaylaştır,

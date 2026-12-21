@@ -111,7 +111,22 @@ namespace Servis_Hakedis_Uygulamasi
         /// <summary>Barem km bazında koltuk, hat ve tutar dağılımı (Excel: SERVİS RAPORU).</summary>
         public static DataTable KmDagilimi(HakedisSonucu s)
         {
-            string[] gruplar = { "Normal", "Vardiya", "Teknokent" };
+            List<string> gruplar = new List<string> { "Normal", "Vardiya", "Teknokent" };
+            foreach (KmRaporSatiri k in s.Rapor.KmDagilimi.Values)
+            {
+                foreach (string g in k.Koltuk.Keys.Concat(k.HatSayisi.Keys).Concat(k.Tutar.Keys))
+                {
+                    if (!string.IsNullOrWhiteSpace(g) && !gruplar.Contains(g))
+                    {
+                        gruplar.Add(g);
+                        ParaSutunlari.Add(g + " Tutar");
+                        ToplamSutunlari.Add(g + " Koltuk");
+                        ToplamSutunlari.Add(g + " Hat");
+                        ToplamSutunlari.Add(g + " Tutar");
+                    }
+                }
+            }
+
             DataTable t = new DataTable("Servis Raporu");
             t.Columns.Add("Barem Km", typeof(decimal));
             foreach (string g in gruplar)

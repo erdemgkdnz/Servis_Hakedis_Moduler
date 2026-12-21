@@ -26,11 +26,14 @@ namespace Servis_Hakedis_Uygulamasi
         private readonly NumericUpDown nudKdv = new NumericUpDown();
         private readonly ComboBox cmbTevkifat = new ComboBox();
         private readonly CheckBox chkKaynaktanAl = new CheckBox();
+        private readonly ComboBox cmbProfil = new ComboBox();
 
         private readonly Button btnDosyaEkle = new Button();
         private readonly Button btnKlasorEkle = new Button();
         private readonly Button btnSqlEkle = new Button();
         private readonly Button btnKaldir = new Button();
+        private readonly Button btnVeriDuzenle = new Button();
+        private readonly Button btnParametreler = new Button();
         private readonly Button btnHesapla = new Button();
         private readonly Button btnIptal = new Button();
         private readonly Button btnExcel = new Button();
@@ -57,16 +60,21 @@ namespace Servis_Hakedis_Uygulamasi
         private readonly Label lblDurum = new Label();
 
         private CancellationTokenSource iptal;
+        private HakedisVerisi sonOkunanVeri;
         private HakedisSonucu sonuc;
         private DataView detayGorunumu;
+        private bool profilYukleniyor;
 
         private class KaynakOgesi
         {
-            public string Tur;   // "Dosya", "Klasör", "SQL"
+            public string Tur;   // "Dosya", "Klasör", "SQL", "Bellek"
             public string Yol;
+            public DataSet BellekVerisi;
 
             public override string ToString()
             {
+                if (Tur == "Bellek")
+                    return "[Canlı Veri] Uygulama İçinde Düzenlenen Tablolar";
                 if (Tur == "SQL")
                     return "SQL: " + BaglantiYoneticisi.SunucuBilgisi(BaglantiYoneticisi.BaglantiCumlesi()) + "  (" + Path.GetFileName(Yol) + ")";
                 return (Tur == "Klasör" ? "[Klasör] " : "") + Path.GetFileName(Yol.TrimEnd('\\', '/')) + "   — " + Path.GetDirectoryName(Yol.TrimEnd('\\', '/'));
@@ -75,7 +83,7 @@ namespace Servis_Hakedis_Uygulamasi
 
         public HakedisForm()
         {
-            Text = "Servis Hakediş — Excel Mantığıyla Hesap";
+            Text = "Servis Hakediş — Modüler Excel Mantığıyla Hesap";
             Font = new Font("Segoe UI", 9F);
             ClientSize = new Size(1280, 760);
             MinimumSize = new Size(1000, 600);
@@ -84,8 +92,10 @@ namespace Servis_Hakedis_Uygulamasi
             AllowDrop = true;
 
             Olustur();
+            ProfilleriYenile();
+            ProfilOranlariniEkranaYansit(ParametreDeposu.AktifProfil);
             SonKaynaklariYukle();
-            Durum("Veri kaynağı ekleyin (HAKEDIS Excel'i, veri şablonu, CSV / JSON / XML, klasör veya SQL) ve \"Hesapla\"ya basın. Dosyaları pencereye sürükleyip bırakabilirsiniz.");
+            Durum("Veri kaynağı ekleyin veya \"Verileri Düzenle\" ile doğrudan giriş yapın. Tarifeleri ve kuralları değiştirmek için \"Parametre & Tarifeler\"e basın.");
         }
 
         // ------------------------------------------------------------------ arayüz
@@ -191,31 +201,46 @@ namespace Servis_Hakedis_Uygulamasi
             ust.Controls.Add(cmbTevkifat);
             x += 82;
 
-            chkKaynaktanAl.Text = "Dönem ve oranları kaynaktan al (HAKEDIS Excel'i / Ayarlar sayfası)";
+            chkKaynaktanAl.Text = "Dönem ve oranları kaynaktan al";
             chkKaynaktanAl.Checked = true;
             chkKaynaktanAl.AutoSize = true;
             chkKaynaktanAl.Location = new Point(x, y - 2);
             ust.Controls.Add(chkKaynaktanAl);
+            x += 215;
+
+            x = Etiket(ust, "Profil:", x, y);
+            cmbProfil.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbProfil.SetBounds(x, y - 3, 175, 23);
+            cmbProfil.SelectedIndexChanged += (s, e) => AktifProfilDegisti();
+            ust.Controls.Add(cmbProfil);
+            x += 183;
+
+            x = Dugme(ust, btnParametreler, "Parametre & Tarifeler...", x, y - 6, 175, ParametreleriAc);
+            btnParametreler.BackColor = Color.FromArgb(55, 115, 195);
+            btnParametreler.ForeColor = Color.White;
+            btnParametreler.Font = new Font(Font, FontStyle.Bold);
 
             y = 48;
             x = 12;
-            x = Dugme(ust, btnDosyaEkle, "Dosya Ekle...", x, y, 110, DosyaEkle);
-            x = Dugme(ust, btnKlasorEkle, "Klasör Ekle...", x, y, 110, KlasorEkle);
-            x = Dugme(ust, btnSqlEkle, "SQL Ekle", x, y, 90, SqlEkle);
-            x = Dugme(ust, btnKaldir, "Kaldır", x, y, 80, Kaldir);
-            x += 16;
-            x = Dugme(ust, btnHesapla, "Hesapla", x, y, 120, async () => await Hesapla());
+            x = Dugme(ust, btnDosyaEkle, "Dosya Ekle...", x, y, 100, DosyaEkle);
+            x = Dugme(ust, btnKlasorEkle, "Klasör Ekle...", x, y, 100, KlasorEkle);
+            x = Dugme(ust, btnSqlEkle, "SQL Ekle", x, y, 82, SqlEkle);
+            x = Dugme(ust, btnKaldir, "Kaldır", x, y, 72, Kaldir);
+            x = Dugme(ust, btnVeriDuzenle, "Verileri Düzenle...", x, y, 132, async () => await VerileriDuzenle());
+            btnVeriDuzenle.BackColor = Color.FromArgb(255, 242, 204);
+            x += 10;
+            x = Dugme(ust, btnHesapla, "Hesapla", x, y, 110, async () => await Hesapla());
             btnHesapla.BackColor = Color.FromArgb(50, 200, 50);
             btnHesapla.Font = new Font(Font, FontStyle.Bold);
-            x = Dugme(ust, btnIptal, "İptal", x, y, 80, () => { if (iptal != null) iptal.Cancel(); });
+            x = Dugme(ust, btnIptal, "İptal", x, y, 72, () => { if (iptal != null) iptal.Cancel(); });
             btnIptal.BackColor = Color.FromArgb(255, 90, 90);
             btnIptal.Enabled = false;
-            x = Dugme(ust, btnExcel, "Excel'e Aktar...", x, y, 120, ExceleAktar);
+            x = Dugme(ust, btnExcel, "Excel'e Aktar...", x, y, 115, ExceleAktar);
             btnExcel.Enabled = false;
-            x += 16;
-            x = Dugme(ust, btnSablon, "Boş Veri Şablonu...", x, y, 140, BosSablon);
-            x = Dugme(ust, btnOrnek, "Örnek Veriyle Dene", x, y, 140, async () => await OrnekVeri());
-            x = Dugme(ust, btnBaglanti, "Bağlantı Ayarları", x, y, 130, BaglantiAyarlari);
+            x += 10;
+            x = Dugme(ust, btnSablon, "Boş Veri Şablonu...", x, y, 135, BosSablon);
+            x = Dugme(ust, btnOrnek, "Örnek Veriyle Dene", x, y, 135, async () => await OrnekVeri());
+            x = Dugme(ust, btnBaglanti, "Bağlantı Ayarları", x, y, 125, BaglantiAyarlari);
 
             // Sol: kaynak listesi
             Panel sol = new Panel { Dock = DockStyle.Left, Width = 320, Padding = new Padding(8, 0, 4, 8) };
@@ -468,7 +493,9 @@ namespace Servis_Hakedis_Uygulamasi
             try
             {
                 Directory.CreateDirectory(BaglantiYoneticisi.AyarKlasoru);
-                File.WriteAllLines(SonKaynakDosyasi, lstKaynaklar.Items.Cast<KaynakOgesi>().Select(k => k.Tur + "|" + k.Yol).ToArray());
+                File.WriteAllLines(SonKaynakDosyasi, lstKaynaklar.Items.Cast<KaynakOgesi>()
+                    .Where(k => k.Tur != "Bellek")
+                    .Select(k => k.Tur + "|" + k.Yol).ToArray());
             }
             catch (Exception)
             {
@@ -476,7 +503,115 @@ namespace Servis_Hakedis_Uygulamasi
             }
         }
 
-        // ------------------------------------------------------------------ ayarlar
+        // ------------------------------------------------------------------ ayarlar ve profiller
+
+        private void ProfilleriYenile()
+        {
+            profilYukleniyor = true;
+            cmbProfil.Items.Clear();
+            foreach (string ad in ParametreDeposu.ProfilAdlari())
+                cmbProfil.Items.Add(ad);
+            string aktif = ParametreDeposu.AktifProfil.Ad;
+            if (!cmbProfil.Items.Contains(aktif))
+                cmbProfil.Items.Add(aktif);
+            cmbProfil.SelectedItem = aktif;
+            profilYukleniyor = false;
+        }
+
+        private void ProfilOranlariniEkranaYansit(HakedisProfili p)
+        {
+            if (p == null)
+                return;
+            decimal kdv = Math.Round(p.VarsayilanKdvOrani * 100m, 2);
+            if (kdv >= nudKdv.Minimum && kdv <= nudKdv.Maximum) nudKdv.Value = kdv;
+            string tev = p.VarsayilanTevkifatOrani == 0m ? "Yok" : SonucTablolari.Kesir(p.VarsayilanTevkifatOrani);
+            if (cmbTevkifat.Items.Contains(tev)) cmbTevkifat.SelectedItem = tev;
+        }
+
+        private void AktifProfilDegisti()
+        {
+            if (profilYukleniyor || cmbProfil.SelectedItem == null)
+                return;
+            HakedisProfili p = ParametreDeposu.ProfilYukle(cmbProfil.SelectedItem.ToString());
+            ParametreDeposu.AktifProfiliAyarla(p, true);
+            ProfilOranlariniEkranaYansit(p);
+            Durum("Aktif profil değiştirildi: \"" + p.Ad + "\". Yeni kurallarla hesaplamak için \"Hesapla\"ya basın.");
+        }
+
+        private async void ParametreleriAc()
+        {
+            using (ParametreYonetimForm f = new ParametreYonetimForm())
+            {
+                if (f.ShowDialog(this) != DialogResult.OK)
+                    return;
+            }
+            ProfilleriYenile();
+            ProfilOranlariniEkranaYansit(ParametreDeposu.AktifProfil);
+            if (lstKaynaklar.Items.Count > 0)
+            {
+                if (MessageBox.Show(this, "Parametre ve tarife değişiklikleri kaydedildi. Mevcut kaynaklar yeni kurallarla yeniden hesaplansın mı?",
+                        "Parametre Yönetimi", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    await Hesapla();
+                }
+            }
+        }
+
+        private async Task VerileriDuzenle()
+        {
+            HakedisVerisi baslangic = null;
+            string kaynakBilgisi = "Yeni Giriş";
+
+            if (lstKaynaklar.Items.Count > 0)
+            {
+                try
+                {
+                    Cursor = Cursors.WaitCursor;
+                    SutunEslestirmeAyarlari eslestirme = SutunEslestirmeAyarlari.Yukle(Application.StartupPath);
+                    HakedisAyarlari ekran = EkrandakiAyarlar();
+                    List<IHakedisVeriKaynagi> kaynaklar = KaynaklariOlustur(ekran, eslestirme);
+                    baslangic = await Task.Run(() => new BirlesikVeriKaynagi(kaynaklar).Oku(CancellationToken.None));
+                    ParametreDeposu.AktifProfil.VeriyeUygula(baslangic);
+                    baslangic.Ayarlar.Donem = ekran.Donem;
+                    baslangic.Ayarlar.Yil = ekran.Yil;
+                    baslangic.Ayarlar.KdvOrani = ekran.KdvOrani;
+                    baslangic.Ayarlar.TevkifatOrani = ekran.TevkifatOrani;
+                    kaynakBilgisi = lstKaynaklar.Items.Count + " kaynak";
+                }
+                catch (Exception ex)
+                {
+                    Cursor = Cursors.Default;
+                    MessageBox.Show(this, "Mevcut kaynaklar okunurken hata oluştu:\n" + ex.Message + "\n\nDüzenleyici boş şablonla açılacak.",
+                        "Verileri Düzenle", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally
+                {
+                    Cursor = Cursors.Default;
+                }
+            }
+            else if (sonOkunanVeri != null)
+            {
+                baslangic = sonOkunanVeri;
+                kaynakBilgisi = "Son Hesaplanan Veri";
+            }
+
+            using (VeriDuzenleyiciForm f = new VeriDuzenleyiciForm(baslangic, kaynakBilgisi))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                lstKaynaklar.Items.Clear();
+                lstKaynaklar.Items.Add(new KaynakOgesi
+                {
+                    Tur = "Bellek",
+                    Yol = "CanliVeri",
+                    BellekVerisi = f.DuzenlenenVeriSeti
+                });
+                lstKaynaklar.SelectedIndex = 0;
+            }
+
+            await Hesapla();
+        }
 
         private HakedisAyarlari EkrandakiAyarlar()
         {
@@ -486,6 +621,7 @@ namespace Servis_Hakedis_Uygulamasi
             a.KdvOrani = nudKdv.Value / 100m;
             string tev = (string)cmbTevkifat.SelectedItem;
             a.TevkifatOrani = tev == "Yok" ? 0m : HakedisTabloEslestirici.Oran(tev) ?? 0.5m;
+            a.Kurallar = ParametreDeposu.AktifProfil.Kurallar.Kopya();
             return a;
         }
 
@@ -506,7 +642,11 @@ namespace Servis_Hakedis_Uygulamasi
             List<IHakedisVeriKaynagi> liste = new List<IHakedisVeriKaynagi>();
             foreach (KaynakOgesi k in lstKaynaklar.Items)
             {
-                if (k.Tur == "SQL")
+                if (k.Tur == "Bellek" && k.BellekVerisi != null)
+                {
+                    liste.Add(new BellekVeriKaynagi("Canlı Düzenlenen Veri", k.BellekVerisi, eslestirme));
+                }
+                else if (k.Tur == "SQL")
                 {
                     ITabloKaynagi sql = new SqlTabloKaynagi(BaglantiYoneticisi.BaglantiCumlesi(), SqlSorguDosyasi.Oku(k.Yol), ekran);
                     liste.Add(new TabloluHakedisKaynagi(sql, eslestirme));
@@ -542,22 +682,23 @@ namespace Servis_Hakedis_Uygulamasi
         private void Mesgul(bool mesgul)
         {
             UseWaitCursor = mesgul;
-            foreach (Button b in new[] { btnDosyaEkle, btnKlasorEkle, btnSqlEkle, btnKaldir, btnHesapla, btnSablon, btnOrnek, btnBaglanti })
+            foreach (Button b in new[] { btnDosyaEkle, btnKlasorEkle, btnSqlEkle, btnKaldir, btnVeriDuzenle, btnParametreler, btnHesapla, btnSablon, btnOrnek, btnBaglanti })
                 b.Enabled = !mesgul;
             btnExcel.Enabled = !mesgul && sonuc != null;
             btnIptal.Enabled = mesgul;
-            cmbAy.Enabled = nudYil.Enabled = nudKdv.Enabled = cmbTevkifat.Enabled = chkKaynaktanAl.Enabled = !mesgul;
+            cmbAy.Enabled = nudYil.Enabled = nudKdv.Enabled = cmbTevkifat.Enabled = chkKaynaktanAl.Enabled = cmbProfil.Enabled = !mesgul;
         }
 
         private async Task Hesapla()
         {
             if (lstKaynaklar.Items.Count == 0)
             {
-                MessageBox.Show(this, "Önce en az bir veri kaynağı ekleyin:\n\n"
+                MessageBox.Show(this, "Önce en az bir veri kaynağı ekleyin veya \"Verileri Düzenle...\" düğmesiyle uygulama içinden veri girin:\n\n"
                     + "• HAKEDIS Excel'i (AYARLAR, BAŞLIKLAR, TUTAR... sayfalı .xlsm)\n"
                     + "• Uygulamanın veri şablonu (\"Boş Veri Şablonu\" ile oluşturulur)\n"
                     + "• CSV / JSON / XML dosyaları veya bunları içeren bir klasör\n"
-                    + "• SQL Server (\"SQL Ekle\")", "Hesapla", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    + "• SQL Server (\"SQL Ekle\")\n"
+                    + "• Uygulama içi canlı tablo girişi (\"Verileri Düzenle...\")", "Hesapla", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -572,6 +713,7 @@ namespace Servis_Hakedis_Uygulamasi
                 eslestirme = SutunEslestirmeAyarlari.Varsayilan();
             }
 
+            HakedisProfili aktifProfil = ParametreDeposu.AktifProfil;
             HakedisAyarlari ekran = EkrandakiAyarlar();
             List<IHakedisVeriKaynagi> kaynaklar = KaynaklariOlustur(ekran, eslestirme);
 
@@ -585,6 +727,9 @@ namespace Servis_Hakedis_Uygulamasi
                 HakedisVerisi veri = await Task.Run(() => new BirlesikVeriKaynagi(kaynaklar).Oku(token), token);
                 token.ThrowIfCancellationRequested();
 
+                // Aktif profilin kurallarını ve eksik/zorunlu tarife-takvim-hat tablolarını uygula
+                aktifProfil.VeriyeUygula(veri);
+
                 // Dönem / oranlar: kaynakta varsa ve kutu işaretliyse kaynaktan, değilse ekrandan
                 if (chkKaynaktanAl.Checked && !string.IsNullOrEmpty(veri.Ayarlar.Kaynak))
                     AyarlariEkranaYaz(veri.Ayarlar);
@@ -594,10 +739,11 @@ namespace Servis_Hakedis_Uygulamasi
                 veri.Ayarlar.KdvOrani = secilen.KdvOrani;
                 veri.Ayarlar.TevkifatOrani = secilen.TevkifatOrani;
 
-                Durum("Hesaplanıyor...");
-                HakedisSonucu s = await Task.Run(() => new HakedisHesaplayici().Hesapla(veri, token), token);
+                Durum("Hesaplanıyor (Profil: " + aktifProfil.Ad + ")...");
+                HakedisSonucu s = await Task.Run(() => new HakedisHesaplayici(aktifProfil.Kurallar).Hesapla(veri, token), token);
                 token.ThrowIfCancellationRequested();
 
+                sonOkunanVeri = veri;
                 sonuc = s;
                 SonucuGoster();
             }
@@ -728,9 +874,10 @@ namespace Servis_Hakedis_Uygulamasi
                 try
                 {
                     HakedisAyarlari a = EkrandakiAyarlar();
-                    SablonOlusturucu.BosSablonKaydet(d.FileName, a.Donem, a.Yil);
-                    if (MessageBox.Show(this, "Şablon kaydedildi. Doldurduktan sonra \"Dosya Ekle\" ile seçin.\n\n"
-                            + "Not: Tarifeler sayfasındaki sayılar örnektir; gerçek barem ücretlerini yazın.\n\nŞablon şimdi açılsın mı?",
+                    HakedisProfili p = ParametreDeposu.AktifProfil;
+                    SablonOlusturucu.BosSablonKaydet(d.FileName, a.Donem, a.Yil, p);
+                    if (MessageBox.Show(this, "Şablon \"" + p.Ad + "\" profilindeki tarife, takvim, hizmet türleri ve hat listesiyle kaydedildi.\n"
+                            + "Doldurduktan sonra \"Dosya Ekle\" ile seçebilirsiniz.\n\nŞablon şimdi açılsın mı?",
                             "Veri Şablonu", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d.FileName) { UseShellExecute = true });
                 }

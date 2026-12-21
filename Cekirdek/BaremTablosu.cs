@@ -10,12 +10,16 @@ namespace Servis_Hakedis_Uygulamasi
     public class BaremTablosu
     {
         private readonly Dictionary<string, List<BaremSatiri>> tarifeler = new Dictionary<string, List<BaremSatiri>>();
+        private readonly IList<TarifeTanimi> tarifeTanimlari;
+        private readonly bool aralikEslestir;
 
-        public BaremTablosu(IEnumerable<BaremSatiri> satirlar)
+        public BaremTablosu(IEnumerable<BaremSatiri> satirlar, IList<TarifeTanimi> tarifeTanimlari = null, bool aralikEslestir = false)
         {
+            this.tarifeTanimlari = tarifeTanimlari;
+            this.aralikEslestir = aralikEslestir;
             foreach (BaremSatiri satir in satirlar)
             {
-                string anahtar = MetinYardimcisi.Anahtar(Tarifeler.Standart(satir.Tarife));
+                string anahtar = MetinYardimcisi.Anahtar(Tarifeler.Standart(satir.Tarife, tarifeTanimlari));
                 List<BaremSatiri> liste;
                 if (!tarifeler.TryGetValue(anahtar, out liste))
                 {
@@ -28,17 +32,17 @@ namespace Servis_Hakedis_Uygulamasi
 
         public bool TarifeVarMi(string tarife)
         {
-            return tarifeler.ContainsKey(MetinYardimcisi.Anahtar(Tarifeler.Standart(tarife)));
+            return tarifeler.ContainsKey(MetinYardimcisi.Anahtar(Tarifeler.Standart(tarife, tarifeTanimlari)));
         }
 
         public IEnumerable<string> TarifeAdlari
         {
-            get { return tarifeler.Values.Select(l => Tarifeler.Standart(l[0].Tarife)); }
+            get { return tarifeler.Values.Select(l => Tarifeler.Standart(l[0].Tarife, tarifeTanimlari)); }
         }
 
         /// <summary>
         /// Fiyatı bulur. Önce dönemi tutan satıra, yoksa dönemi boş (her ay geçerli) satıra bakar.
-        /// Km tam eşleşmelidir (Excel'de de öyle). Bulunamazsa null döner.
+        /// Varsayılan olarak km tam eşleşmelidir (Excel'de de öyle); aralık eşleştirme açıksa bir üst km kademesini alır.
         /// </summary>
         public decimal? Bul(string tarife, int donem, decimal km, int? sinif)
         {
@@ -46,11 +50,18 @@ namespace Servis_Hakedis_Uygulamasi
                 return null;
 
             List<BaremSatiri> liste;
-            if (!tarifeler.TryGetValue(MetinYardimcisi.Anahtar(Tarifeler.Standart(tarife)), out liste))
+            if (!tarifeler.TryGetValue(MetinYardimcisi.Anahtar(Tarifeler.Standart(tarife, tarifeTanimlari)), out liste))
                 return null;
 
             BaremSatiri satir = liste.FirstOrDefault(s => s.Km == km && s.Donem == donem)
                              ?? liste.FirstOrDefault(s => s.Km == km && !s.Donem.HasValue);
+
+            if (satir == null && aralikEslestir && km > 0)
+            {
+                satir = liste.Where(s => s.Donem == donem && s.Km >= km).OrderBy(s => s.Km).FirstOrDefault()
+                     ?? liste.Where(s => !s.Donem.HasValue && s.Km >= km).OrderBy(s => s.Km).FirstOrDefault();
+            }
+
             if (satir == null)
                 return null;
 
@@ -64,7 +75,7 @@ namespace Servis_Hakedis_Uygulamasi
         public IList<decimal> KmKademeleri(string tarife)
         {
             List<BaremSatiri> liste;
-            if (!tarifeler.TryGetValue(MetinYardimcisi.Anahtar(Tarifeler.Standart(tarife)), out liste))
+            if (!tarifeler.TryGetValue(MetinYardimcisi.Anahtar(Tarifeler.Standart(tarife, tarifeTanimlari)), out liste))
                 return new List<decimal>();
             return liste.Select(s => s.Km).Distinct().OrderBy(k => k).ToList();
         }

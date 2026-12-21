@@ -281,9 +281,7 @@ namespace Servis_Hakedis_Uygulamasi
             {
                 if (bilinenler.Contains(c.Ordinal))
                     continue;
-                string k = MetinYardimcisi.Anahtar(c.ColumnName);
-                bool sinifAdi = k.All(char.IsDigit) || k.Contains("otobus") || k.Contains("midibus") || k.Contains("minibus");
-                int? sinif = sinifAdi ? MetinYardimcisi.Sinif(c.ColumnName) : null;
+                int? sinif = AracSiniflari.SinifSutunAdiMi(c.ColumnName) ? MetinYardimcisi.Sinif(c.ColumnName) : null;
                 if (sinif.HasValue && !sinifSutunlari.ContainsKey(sinif.Value))
                     sinifSutunlari[sinif.Value] = c.Ordinal;
             }
@@ -291,13 +289,12 @@ namespace Servis_Hakedis_Uygulamasi
             bool uzun = t.Var("Fiyat") && t.Var("Sinif");
             if (!uzun && sinifSutunlari.Count == 0)
             {
-                Uyar("Tarifeler", "\"" + t.Veri.TableName + "\" tablosunda fiyat sütunu bulunamadı (46/27/19, Otobüs/Midibüs/Minibüs veya Sınıf + Fiyat).");
+                Uyar("Tarifeler", "\"" + t.Veri.TableName + "\" tablosunda fiyat sütunu bulunamadı (araç sınıfı kapasiteleri, sınıf adları veya Sınıf + Fiyat).");
                 return;
             }
 
             string varsayilanTarife = Tarifeler.Standart(t.Veri.TableName);
-            bool tabloAdiTarife = varsayilanTarife == Tarifeler.Normal || varsayilanTarife == Tarifeler.Vardiya
-                                  || varsayilanTarife == Tarifeler.Teknokent || varsayilanTarife == Tarifeler.FazlaMesai;
+            bool tabloAdiTarife = Tarifeler.AktifListe.Any(tr => MetinYardimcisi.AyniMi(tr.Kod, varsayilanTarife));
             if (!t.Var("Tarife") && !tabloAdiTarife)
             {
                 Uyar("Tarifeler", "\"" + t.Veri.TableName + "\" tablosunda Tarife sütunu yok; satırlar NORMAL tarife kabul edildi.");
@@ -444,24 +441,10 @@ namespace Servis_Hakedis_Uygulamasi
             if (ilave.HasValue) a.VardiyaIlaveTekSefer = ilave.Value;
         }
 
-        /// <summary>Kısa kodları da tanır: N, V1, V2, T, "Vardiya" (= Vardiya 1), "Akıncı" (= Normal).</summary>
+        /// <summary>Tanımlı hizmet kodlarını ve kısa kodlarını (N, V1, V2, T vb.) dinamik kurallara göre bulur.</summary>
         public static HizmetTuru HizmetBul(string ad)
         {
-            HizmetTuru h = HizmetTurleri.Bul(ad);
-            if (h != null)
-                return h;
-
-            string k = MetinYardimcisi.Anahtar(ad);
-            switch (k)
-            {
-                case "n": case "akinci": case "normalmesai": case "mesai": return HizmetTurleri.Bul(HizmetTurleri.Normal);
-                case "n1": return HizmetTurleri.Bul(HizmetTurleri.Normal1);
-                case "n2": case "vardiyayardim": return HizmetTurleri.Bul(HizmetTurleri.Normal2);
-                case "v": case "v1": case "vardiya": return HizmetTurleri.Bul(HizmetTurleri.Vardiya1);
-                case "v2": return HizmetTurleri.Bul(HizmetTurleri.Vardiya2);
-                case "t": case "tk": case "tekno": return HizmetTurleri.Bul(HizmetTurleri.Teknokent);
-            }
-            return null;
+            return HizmetTurleri.KisaKoddanBul(ad);
         }
 
         private void HizmetleriOku(Tablo t)

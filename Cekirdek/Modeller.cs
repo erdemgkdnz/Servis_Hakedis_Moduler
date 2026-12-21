@@ -58,8 +58,16 @@ namespace Servis_Hakedis_Uygulamasi
 
         public decimal Km { get; set; }
 
-        /// <summary>Sınıf (46/27/19) → fiyat.</summary>
+        /// <summary>Sınıf (46/27/19...) → fiyat.</summary>
         public Dictionary<int, decimal> Fiyatlar { get; private set; }
+
+        public BaremSatiri Kopya()
+        {
+            BaremSatiri b = new BaremSatiri { Tarife = Tarife, Donem = Donem, Km = Km };
+            foreach (KeyValuePair<int, decimal> p in Fiyatlar)
+                b.Fiyatlar[p.Key] = p.Value;
+            return b;
+        }
     }
 
     /// <summary>Hat tanımı: hat no → hat adı ve km (Excel: AYARLAR!AH:AJ). Fazla mesai km'si buradan bulunur.</summary>
@@ -68,6 +76,11 @@ namespace Servis_Hakedis_Uygulamasi
         public string HatNo { get; set; }
         public string HatAdi { get; set; }
         public decimal Km { get; set; }
+
+        public Hat Kopya()
+        {
+            return new Hat { HatNo = HatNo, HatAdi = HatAdi, Km = Km };
+        }
     }
 
     /// <summary>Ring çalışması (Excel: RING sayfası).</summary>
@@ -146,6 +159,11 @@ namespace Servis_Hakedis_Uygulamasi
         public int? Donem { get; set; }
         public string Tur { get; set; }
         public decimal Gun { get; set; }
+
+        public TakvimGunu Kopya()
+        {
+            return new TakvimGunu { Donem = Donem, Tur = Tur, Gun = Gun };
+        }
     }
 
     public class HakedisAyarlari
@@ -159,6 +177,7 @@ namespace Servis_Hakedis_Uygulamasi
             RingIlaveSeferKm = 4m;
             VarsayilanIsGunu = 22m;
             RingKmUcretleri = new Dictionary<int, decimal>();
+            Kurallar = HakedisKurallari.Aktif.Kopya();
         }
 
         /// <summary>Hakediş ayı (1-12).</summary>
@@ -182,6 +201,27 @@ namespace Servis_Hakedis_Uygulamasi
 
         /// <summary>Ayarlar tablosundan okunan değerler (kaynak + değer), raporda göstermek için.</summary>
         public string Kaynak { get; set; }
+
+        /// <summary>Hesaplamada kullanılacak hizmet türü, tarife ve sınıf kuralları.</summary>
+        public HakedisKurallari Kurallar { get; set; }
+
+        public HakedisAyarlari Kopya()
+        {
+            HakedisAyarlari k = new HakedisAyarlari
+            {
+                Donem = Donem,
+                Yil = Yil,
+                KdvOrani = KdvOrani,
+                TevkifatOrani = TevkifatOrani,
+                RingIlaveSeferKm = RingIlaveSeferKm,
+                VarsayilanIsGunu = VarsayilanIsGunu,
+                Kaynak = Kaynak,
+                Kurallar = (Kurallar ?? HakedisKurallari.Aktif).Kopya()
+            };
+            foreach (KeyValuePair<int, decimal> p in RingKmUcretleri)
+                k.RingKmUcretleri[p.Key] = p.Value;
+            return k;
+        }
     }
 
     /// <summary>Hesaplayıcının tüm girdileri.</summary>

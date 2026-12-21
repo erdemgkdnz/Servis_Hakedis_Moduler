@@ -173,9 +173,9 @@ namespace Servis_Hakedis_Uygulamasi
 
         /// <summary>
         /// Araç sınıfını (koltuk kapasitesi) okur: 46 / 27 / 19 gibi sayılar,
-        /// "Otobüs" / "Midibüs" / "Minibüs" yazıları veya "27 kişilik" gibi metinler.
+        /// "Otobüs" / "Midibüs" / "Minibüs" yazıları, tanımlı özel sınıflar veya "27 kişilik" gibi metinler.
         /// </summary>
-        public static int? Sinif(object deger)
+        public static int? Sinif(object deger, System.Collections.Generic.IList<AracSinifiTanimi> siniflar = null)
         {
             if (deger == null || deger == DBNull.Value)
                 return null;
@@ -184,9 +184,9 @@ namespace Servis_Hakedis_Uygulamasi
             if (anahtar.Length == 0)
                 return null;
 
-            if (anahtar.Contains("otobus")) return AracSiniflari.Otobus;
-            if (anahtar.Contains("midibus")) return AracSiniflari.Midibus;
-            if (anahtar.Contains("minibus")) return AracSiniflari.Minibus;
+            int? eslesen = AracSiniflari.AnahtardanBul(anahtar, siniflar);
+            if (eslesen.HasValue)
+                return eslesen.Value;
 
             StringBuilder rakamlar = new StringBuilder();
             foreach (char c in anahtar)
@@ -250,15 +250,70 @@ namespace Servis_Hakedis_Uygulamasi
         }
     }
 
+    /// <summary>Kullanıcı tarafından eklenip değiştirilebilen araç sınıfı (kapasite) tanımı.</summary>
+    public class AracSinifiTanimi
+    {
+        public AracSinifiTanimi()
+        {
+            Ad = "";
+            AnahtarKelimeler = "";
+        }
+
+        public AracSinifiTanimi(int kapasite, string ad, string anahtarKelimeler)
+        {
+            Kapasite = kapasite;
+            Ad = ad ?? "";
+            AnahtarKelimeler = anahtarKelimeler ?? "";
+        }
+
+        public int Kapasite { get; set; }
+        public string Ad { get; set; }
+
+        /// <summary>Virgülle ayrılmış eş anlamlılar (örn. "otobüs, büyük otobüs").</summary>
+        public string AnahtarKelimeler { get; set; }
+
+        public AracSinifiTanimi Kopya()
+        {
+            return new AracSinifiTanimi(Kapasite, Ad, AnahtarKelimeler);
+        }
+    }
+
     public static class AracSiniflari
     {
         public const int Otobus = 46;
         public const int Midibus = 27;
         public const int Minibus = 19;
 
-        public static string Ad(int? sinif)
+        public static System.Collections.Generic.List<AracSinifiTanimi> Varsayilanlar()
+        {
+            return new System.Collections.Generic.List<AracSinifiTanimi>
+            {
+                new AracSinifiTanimi(Otobus, "Otobüs", "otobus"),
+                new AracSinifiTanimi(Midibus, "Midibüs", "midibus"),
+                new AracSinifiTanimi(Minibus, "Minibüs", "minibus")
+            };
+        }
+
+        public static System.Collections.Generic.IList<AracSinifiTanimi> AktifListe
+        {
+            get
+            {
+                HakedisKurallari k = HakedisKurallari.Aktif;
+                return k != null && k.AracSiniflari != null && k.AracSiniflari.Count > 0
+                    ? (System.Collections.Generic.IList<AracSinifiTanimi>)k.AracSiniflari
+                    : Varsayilanlar();
+            }
+        }
+
+        public static string Ad(int? sinif, System.Collections.Generic.IList<AracSinifiTanimi> siniflar = null)
         {
             if (!sinif.HasValue) return "";
+            System.Collections.Generic.IList<AracSinifiTanimi> liste = siniflar ?? AktifListe;
+            foreach (AracSinifiTanimi t in liste)
+            {
+                if (t.Kapasite == sinif.Value && !string.IsNullOrWhiteSpace(t.Ad))
+                    return t.Ad;
+            }
             switch (sinif.Value)
             {
                 case Otobus: return "Otobüs";
@@ -266,6 +321,56 @@ namespace Servis_Hakedis_Uygulamasi
                 case Minibus: return "Minibüs";
                 default: return sinif.Value + " kişilik";
             }
+        }
+
+        public static int? AnahtardanBul(string anahtar, System.Collections.Generic.IList<AracSinifiTanimi> siniflar = null)
+        {
+            if (string.IsNullOrEmpty(anahtar))
+                return null;
+
+            System.Collections.Generic.IList<AracSinifiTanimi> liste = siniflar ?? AktifListe;
+            foreach (AracSinifiTanimi t in liste)
+            {
+                if (t.Kapasite <= 0)
+                    continue;
+                string adAnahtar = MetinYardimcisi.Anahtar(t.Ad);
+                if (adAnahtar.Length >= 3 && !TumRakamMi(adAnahtar) && anahtar.Contains(adAnahtar))
+                    return t.Kapasite;
+
+                if (!string.IsNullOrWhiteSpace(t.AnahtarKelimeler))
+                {
+                    string[] parcalar = t.AnahtarKelimeler.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string p in parcalar)
+                    {
+                        string pk = MetinYardimcisi.Anahtar(p);
+                        if (pk.Length == 0)
+                            continue;
+                        if (anahtar == pk || (pk.Length >= 3 && !TumRakamMi(pk) && anahtar.Contains(pk)))
+                            return t.Kapasite;
+                    }
+                }
+            }
+            return null;
+        }
+
+        public static bool SinifSutunAdiMi(string sutunAdi, System.Collections.Generic.IList<AracSinifiTanimi> siniflar = null)
+        {
+            string k = MetinYardimcisi.Anahtar(sutunAdi);
+            if (k.Length == 0)
+                return false;
+            if (TumRakamMi(k))
+                return true;
+            return AnahtardanBul(k, siniflar).HasValue;
+        }
+
+        private static bool TumRakamMi(string s)
+        {
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (!char.IsDigit(s[i]))
+                    return false;
+            }
+            return s.Length > 0;
         }
     }
 }
